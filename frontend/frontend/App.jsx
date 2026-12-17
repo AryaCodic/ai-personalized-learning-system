@@ -429,10 +429,8 @@ export default function App() {
   const [logoImageFailed, setLogoImageFailed] = useState(false);
   const [bgImageFailed, setBgImageFailed] = useState(false);
 
-  // Jiggle cycle every 5 seconds across all subjects & quick tabs
-  const [jiggleSubjectIdx, setJiggleSubjectIdx] = useState(0);
-  const [jiggleQuickIdx, setJiggleQuickIdx] = useState(0);
-  const pillRefs = useRef([]);
+  // Every 5 seconds: rotate/toggle subjects inside the Learning Goal & Discovery quick section
+  const [goalCycleTick, setGoalCycleTick] = useState(0);
 
   // Slideshow state for all courses
   const [slideIndex, setSlideIndex] = useState(0);
@@ -469,27 +467,38 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  // Every 5 seconds: cycle jiggle across all subjects (e.g., all 55) and quick goal tabs
+  // Every 5 seconds: cycle subjects through the Learning Goal & Discovery section
   useEffect(() => {
-    const totalSubjects = Math.max(courses.length, 55);
     const interval = setInterval(() => {
-      setJiggleSubjectIdx((prev) => (prev + 1) % totalSubjects);
-      setJiggleQuickIdx((prev) => (prev + 1) % QUICK_GOALS.length);
+      setGoalCycleTick((prev) => prev + 1);
     }, 5000);
-
     return () => clearInterval(interval);
-  }, [courses.length]);
+  }, []);
 
-  useEffect(() => {
-    const activePill = pillRefs.current[jiggleSubjectIdx];
-    if (activePill && typeof activePill.scrollIntoView === "function") {
-      activePill.scrollIntoView({
-        behavior: "smooth",
-        inline: "center",
-        block: "nearest",
+  // Build 4 quick subject tabs rotating every 5s across all available subjects (e.g., all 55)
+  const rotatingGoalSubjects = useMemo(() => {
+    if (courses.length === 0) {
+      return QUICK_GOALS.map((g, i) => ({
+        label: g,
+        course: null,
+        globalIndex: i,
+      }));
+    }
+
+    const total = courses.length;
+    const startOffset = (goalCycleTick * 4) % total;
+    const slots = Math.min(4, total);
+    const items = [];
+    for (let i = 0; i < slots; i += 1) {
+      const idx = (startOffset + i) % total;
+      items.push({
+        label: getCourseTitle(courses[idx], idx),
+        course: courses[idx],
+        globalIndex: idx,
       });
     }
-  }, [jiggleSubjectIdx]);
+    return items;
+  }, [courses, goalCycleTick]);
 
   useEffect(() => {
     if (!autoPlaySlides || courses.length <= 1 || activeTab !== "home") return;
@@ -942,9 +951,10 @@ export default function App() {
     await fetchRecommendation(userGoal);
   };
 
-  const handleChipClick = async (goal) => {
-    setUserGoal(goal);
-    await fetchRecommendation(goal);
+  const handleChipClick = async (item) => {
+    const goalText = typeof item === "string" ? item : item.label;
+    setUserGoal(goalText);
+    await fetchRecommendation(goalText);
   };
 
   const handleCopy = async () => {
@@ -1036,30 +1046,29 @@ export default function App() {
             background-position: 200% center;
           }
         }
-        @keyframes tabJiggle {
+        @keyframes subjectToggleJiggle {
           0% {
-            transform: translateY(0) rotate(0deg) scale(1);
+            opacity: 0.25;
+            transform: translateY(4px) rotate(-2deg) scale(0.97);
           }
-          18% {
-            transform: translateY(-3px) rotate(-3.5deg) scale(1.05);
+          25% {
+            opacity: 1;
+            transform: translateY(-2px) rotate(2.5deg) scale(1.03);
           }
-          36% {
-            transform: translateY(-2px) rotate(3.5deg) scale(1.05);
+          50% {
+            transform: translateY(0) rotate(-2deg) scale(1.01);
           }
-          54% {
-            transform: translateY(-2px) rotate(-2.5deg) scale(1.03);
-          }
-          72% {
-            transform: translateY(-1px) rotate(2deg) scale(1.02);
+          75% {
+            transform: translateY(-1px) rotate(1.5deg) scale(1.02);
           }
           100% {
+            opacity: 1;
             transform: translateY(0) rotate(0deg) scale(1);
           }
         }
-        .quick-tab-jiggle {
+        .subject-section-toggle {
           display: inline-block;
-          animation: tabJiggle 0.85s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-          border-color: #facc15 !important;
+          animation: subjectToggleJiggle 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
       `}</style>
 
@@ -1761,7 +1770,7 @@ export default function App() {
                 </div>
               </form>
 
-              {/* Quick Goal Chips with 5s Jiggle Cycle */}
+              {/* Rotating Subject Tabs Only Inside This Section (Every 5s Across All Subjects) */}
               <div
                 style={{
                   display: "flex",
@@ -1770,33 +1779,28 @@ export default function App() {
                   marginTop: "14px",
                 }}
               >
-                {QUICK_GOALS.map((goal, qIdx) => {
-                  const isJiggling = qIdx === jiggleQuickIdx;
-                  return (
-                    <button
-                      key={`${goal}-${isJiggling ? jiggleQuickIdx : "idle"}`}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => handleChipClick(goal)}
-                      className={isJiggling ? "quick-tab-jiggle" : ""}
-                      style={{
-                        padding: "7px 12px",
-                        fontSize: "13px",
-                        fontWeight: 500,
-                        borderRadius: "999px",
-                        border: "1.5px solid #eab308",
-                        background: isJiggling
-                          ? "rgba(234, 179, 8, 0.16)"
-                          : "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        cursor: loading ? "not-allowed" : "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      {goal}
-                    </button>
-                  );
-                })}
+                {rotatingGoalSubjects.map((item) => (
+                  <button
+                    key={`${goalCycleTick}-${item.globalIndex}-${item.label}`}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleChipClick(item)}
+                    className="subject-section-toggle"
+                    style={{
+                      padding: "7px 12px",
+                      fontSize: "13px",
+                      fontWeight: 500,
+                      borderRadius: "999px",
+                      border: "1.5px solid #eab308",
+                      background: "rgba(9, 9, 11, 0.88)",
+                      color: "#ffffff",
+                      cursor: loading ? "not-allowed" : "pointer",
+                      textAlign: "left",
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
 
               {error && (
@@ -2178,13 +2182,9 @@ export default function App() {
                   >
                     {filteredCourses.map((c, idx) => {
                       const titleText = getCourseTitle(c, idx);
-                      const isJiggling =
-                        idx === jiggleSubjectIdx % filteredCourses.length;
                       return (
                         <div
-                          key={`${c.id || idx}-${
-                            isJiggling ? jiggleSubjectIdx : "idle"
-                          }`}
+                          key={c.id || idx}
                           onClick={() => handleCourseClick(c)}
                           role="button"
                           tabIndex={0}
@@ -2194,7 +2194,6 @@ export default function App() {
                               handleCourseClick(c);
                             }
                           }}
-                          className={isJiggling ? "quick-tab-jiggle" : ""}
                           style={{
                             width: "100%",
                             boxSizing: "border-box",
@@ -2202,9 +2201,7 @@ export default function App() {
                             padding: "12px 14px",
                             borderRadius: "10px",
                             border: "1.5px solid #eab308",
-                            background: isJiggling
-                              ? "rgba(234, 179, 8, 0.14)"
-                              : "rgba(9, 9, 11, 0.88)",
+                            background: "rgba(9, 9, 11, 0.88)",
                             cursor: "pointer",
                             color: "#ffffff",
                             flexShrink: 0,
@@ -2429,41 +2426,32 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Quick Subject Tabs Strip Cycling Every 5s Across All Subjects */}
+                {/* Quick Course Jump Strip */}
                 <div
                   style={{
                     display: "flex",
                     gap: "6px",
                     overflowX: "auto",
                     marginTop: "12px",
-                    padding: "6px 2px 6px",
+                    paddingBottom: "4px",
                   }}
                 >
                   {courses.map((c, i) => {
                     const label = getCourseTitle(c, i);
                     const isActive = i === slideIndex % courses.length;
-                    const isJiggling = i === jiggleSubjectIdx % courses.length;
                     return (
                       <button
-                        key={`${c.id || i}-${
-                          isJiggling ? jiggleSubjectIdx : "idle"
-                        }`}
-                        ref={(el) => {
-                          pillRefs.current[i] = el;
-                        }}
+                        key={c.id || i}
                         type="button"
                         onClick={() => setSlideIndex(i)}
-                        className={isJiggling ? "quick-tab-jiggle" : ""}
                         style={{
                           padding: "5px 10px",
                           fontSize: "11.5px",
-                          fontWeight: isActive || isJiggling ? 700 : 500,
+                          fontWeight: isActive ? 700 : 500,
                           borderRadius: "999px",
                           border: "1.5px solid #eab308",
                           background: isActive
                             ? "#eab308"
-                            : isJiggling
-                            ? "rgba(234, 179, 8, 0.18)"
                             : "rgba(9, 9, 11, 0.88)",
                           color: "#ffffff",
                           whiteSpace: "nowrap",
@@ -2593,32 +2581,26 @@ export default function App() {
                     gap: "6px",
                     overflowX: "auto",
                     marginTop: "10px",
-                    padding: "6px 2px 6px",
+                    paddingBottom: "4px",
                   }}
                 >
                   {courses.map((c, i) => {
                     const titleText = getCourseTitle(c, i);
                     const isCurrent =
                       selectedCourse?.displayName === titleText;
-                    const isJiggling = i === jiggleSubjectIdx % courses.length;
                     return (
                       <button
-                        key={`${c.id || i}-${
-                          isJiggling ? jiggleSubjectIdx : "idle"
-                        }`}
+                        key={c.id || i}
                         type="button"
                         onClick={() => handleExploreSubject(c)}
-                        className={isJiggling ? "quick-tab-jiggle" : ""}
                         style={{
                           padding: "5px 10px",
                           fontSize: "11.5px",
-                          fontWeight: isCurrent || isJiggling ? 700 : 500,
+                          fontWeight: isCurrent ? 700 : 500,
                           borderRadius: "999px",
                           border: "1.5px solid #eab308",
                           background: isCurrent
                             ? "#eab308"
-                            : isJiggling
-                            ? "rgba(234, 179, 8, 0.18)"
                             : "rgba(9, 9, 11, 0.88)",
                           color: "#ffffff",
                           whiteSpace: "nowrap",
