@@ -144,7 +144,7 @@ export default function App() {
               color: "#ffffff",
             }}
           >
-            AI Course Advisor
+            CoRSai
           </h1>
           <p
             style={{
