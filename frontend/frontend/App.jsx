@@ -121,27 +121,59 @@ export default function App() {
           color: #ffffff;
           opacity: 0.72;
         }
+        .shiny-logo {
+          background: linear-gradient(
+            110deg,
+            #ffffff 0%,
+            #eab308 25%,
+            #ffffff 50%,
+            #eab308 75%,
+            #ffffff 100%
+          );
+          background-size: 200% auto;
+          color: transparent;
+          -webkit-background-clip: text;
+          background-clip: text;
+          animation: shine 4s linear infinite;
+        }
+        @keyframes shine {
+          to {
+            background-position: 200% center;
+          }
+        }
       `}</style>
 
       <div style={{ maxWidth: "780px", margin: "0 auto" }}>
         {/* Header */}
         <header
           style={{
-            padding: "8px 0 18px",
+            padding: "8px 0 20px",
             textAlign: "center",
           }}
         >
           <h1
+            className="shiny-logo"
             style={{
               margin: 0,
-              fontSize: "2.25rem",
+              fontSize: "2.4rem",
+              fontWeight: 800,
               lineHeight: 1.15,
-              letterSpacing: "-0.02em",
-              color: "#ffffff",
+              letterSpacing: "0.02em",
             }}
           >
             CoRSai
           </h1>
+          <p
+            style={{
+              margin: "6px 0 0",
+              fontSize: "13.5px",
+              color: "#ffffff",
+              opacity: 0.85,
+              letterSpacing: "0.02em",
+            }}
+          >
+            Your AI based personal course guide
+          </p>
         </header>
 
         {/* Goal Input Card */}
