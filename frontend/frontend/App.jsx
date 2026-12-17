@@ -408,7 +408,7 @@ function buildYouTubeSearchLinks(courseName, category) {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("home"); // "home" | "explore"
+  const [activeTab, setActiveTab] = useState("home"); // "home" | "explore" | "begin"
   const [exploreSource, setExploreSource] = useState("subject"); // "subject" | "goal" | "recommendation" | "catalog" | "slideshow"
 
   const [userGoal, setUserGoal] = useState("");
@@ -835,6 +835,10 @@ export default function App() {
 
   const handleExploreSubject = async (course) => {
     await populateCourseDetails(course, true);
+  };
+
+  const handleOpenBeginTab = () => {
+    setActiveTab("begin");
   };
 
   const handleExploreSection = async (sectionKey) => {
@@ -1456,12 +1460,12 @@ export default function App() {
             Your AI based personal course guide
           </p>
 
-          {/* Tab Switcher: Home vs Explore */}
+          {/* Tab Switcher: Home vs Explore vs Let's Begin */}
           <div
             role="tablist"
             style={{
               display: "inline-flex",
-              gap: "8px",
+              gap: "6px",
               marginTop: "14px",
               padding: "4px",
               borderRadius: "12px",
@@ -1475,7 +1479,7 @@ export default function App() {
               aria-selected={activeTab === "home"}
               onClick={() => setActiveTab("home")}
               style={{
-                padding: "7px 16px",
+                padding: "7px 14px",
                 fontSize: "13px",
                 fontWeight: 700,
                 borderRadius: "8px",
@@ -1493,7 +1497,7 @@ export default function App() {
               aria-selected={activeTab === "explore"}
               onClick={() => handleExploreSection(exploreSource)}
               style={{
-                padding: "7px 16px",
+                padding: "7px 14px",
                 fontSize: "13px",
                 fontWeight: 700,
                 borderRadius: "8px",
@@ -1504,6 +1508,24 @@ export default function App() {
               }}
             >
               Explore
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "begin"}
+              onClick={handleOpenBeginTab}
+              style={{
+                padding: "7px 14px",
+                fontSize: "13px",
+                fontWeight: 700,
+                borderRadius: "8px",
+                border: "none",
+                background: activeTab === "begin" ? "#eab308" : "transparent",
+                color: "#ffffff",
+                cursor: "pointer",
+              }}
+            >
+              Let&apos;s Begin
             </button>
           </div>
         </header>
@@ -1986,7 +2008,7 @@ export default function App() {
                     fontSize: "14.5px",
                     lineHeight: 1.65,
                     color: "#ffffff",
-                    marginBottom: "18px",
+                    marginBottom: "14px",
                   }}
                 >
                   {overviewLoading && (
@@ -2001,6 +2023,33 @@ export default function App() {
                     </p>
                   )}
                   <ReactMarkdown>{courseOverview}</ReactMarkdown>
+                </div>
+
+                {/* Marked Action Area: Let's Begin Button */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "flex-end",
+                    padding: "10px 0 14px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={handleOpenBeginTab}
+                    style={{
+                      padding: "9px 18px",
+                      fontSize: "13.5px",
+                      fontWeight: 800,
+                      borderRadius: "10px",
+                      border: "1.5px solid #eab308",
+                      background: "#eab308",
+                      color: "#ffffff",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Let&apos;s Begin →
+                  </button>
                 </div>
 
                 <div
@@ -2467,6 +2516,92 @@ export default function App() {
               </section>
             )}
           </>
+        ) : activeTab === "begin" ? (
+          /* Dedicated "Let's Begin" Tab Ready for Options & Content You Specify Next */
+          <section
+            style={{
+              background: "rgba(9, 9, 11, 0.9)",
+              color: "#ffffff",
+              border: "1.5px solid #eab308",
+              borderRadius: "14px",
+              padding: "18px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                paddingBottom: "12px",
+                marginBottom: "14px",
+                borderBottom: "1.5px solid #eab308",
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    fontSize: "11.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                  }}
+                >
+                  LET&apos;S BEGIN TAB
+                </div>
+                <h2 style={{ margin: "3px 0 0", fontSize: "1.2rem" }}>
+                  {selectedCourse?.displayName || "Start Your Learning"}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("home")}
+                style={{
+                  padding: "7px 12px",
+                  fontSize: "12.5px",
+                  fontWeight: 700,
+                  borderRadius: "8px",
+                  border: "1.5px solid #eab308",
+                  background: "rgba(9, 9, 11, 0.88)",
+                  color: "#ffffff",
+                  cursor: "pointer",
+                }}
+              >
+                ← Back to Home
+              </button>
+            </div>
+
+            {selectedCourse && (
+              <div style={{ marginBottom: "14px" }}>
+                <CourseArtwork
+                  courseName={selectedCourse.displayName}
+                  category={selectedCourse.displayCategory}
+                  level={selectedCourse.displayLevel}
+                />
+              </div>
+            )}
+
+            <div
+              style={{
+                padding: "14px",
+                borderRadius: "10px",
+                border: "1.5px dashed #eab308",
+                background: "rgba(9, 9, 11, 0.75)",
+                fontSize: "14px",
+                lineHeight: 1.6,
+              }}
+            >
+              <div style={{ fontWeight: 700, color: "#eab308", marginBottom: "6px" }}>
+                Ready for Your Custom Options &amp; Content
+              </div>
+              <p style={{ margin: 0, opacity: 0.9 }}>
+                This <strong>Let&apos;s Begin</strong> tab is now set up for{" "}
+                <strong>{selectedCourse?.displayName || "your selected subject"}</strong>.
+                Whenever you share what options and content you want inside it, we will
+                add them right here.
+              </p>
+            </div>
+          </section>
         ) : (
           /* Dedicated Explore Tab View Available to Every Subject & Section */
           <section
