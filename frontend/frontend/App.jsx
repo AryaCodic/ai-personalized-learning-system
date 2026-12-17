@@ -145,7 +145,8 @@ export default function App() {
 
     setCourseOverview(
       `**${courseName}** (${category} • ${level})\n\n${
-        desc || "Structured learning module covering core concepts and practical application."
+        desc ||
+        "Structured learning module covering core concepts and practical application."
       }\n\n* **Target Level:** ${level}\n* **Stream / Category:** ${category}\n* **Recommended Approach:** Watch a foundational lecture, take notes on key terminology, and practice with mini-exercises.`
     );
 
@@ -397,4 +398,398 @@ export default function App() {
                   textAlign: "left",
                 }}
               >
-                {goal
+                {goal}
+              </button>
+            ))}
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              style={{
+                marginTop: "14px",
+                padding: "11px 13px",
+                borderRadius: "10px",
+                background: "#09090b",
+                border: "1.5px solid #eab308",
+                color: "#ffffff",
+                fontSize: "14px",
+              }}
+            >
+              {error}
+            </div>
+          )}
+        </section>
+
+        {/* Recommendation Output */}
+        {recommendation && (
+          <section
+            style={{
+              background: "#09090b",
+              color: "#ffffff",
+              border: "1.5px solid #eab308",
+              borderRadius: "14px",
+              padding: "18px",
+              marginBottom: "20px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+                paddingBottom: "10px",
+                marginBottom: "12px",
+                borderBottom: "1.5px solid #eab308",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  color: "#ffffff",
+                }}
+              >
+                Recommended Learning Path
+              </span>
+              <button
+                type="button"
+                onClick={handleCopy}
+                style={{
+                  padding: "6px 12px",
+                  fontSize: "12.5px",
+                  fontWeight: 600,
+                  borderRadius: "8px",
+                  border: "1.5px solid #eab308",
+                  background: copied ? "#eab308" : "#09090b",
+                  color: "#ffffff",
+                  cursor: "pointer",
+                }}
+              >
+                {copied ? "Copied!" : "Copy"}
+              </button>
+            </div>
+            <div
+              style={{
+                fontSize: "14.5px",
+                lineHeight: 1.65,
+                overflowX: "auto",
+                color: "#ffffff",
+              }}
+            >
+              <ReactMarkdown>{recommendation}</ReactMarkdown>
+            </div>
+          </section>
+        )}
+
+        {/* Selected Course Detail + YouTube Recommendations */}
+        {selectedCourse && (
+          <section
+            style={{
+              background: "#09090b",
+              color: "#ffffff",
+              border: "1.5px solid #eab308",
+              borderRadius: "14px",
+              padding: "18px",
+              marginBottom: "20px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: "10px",
+                paddingBottom: "12px",
+                marginBottom: "14px",
+                borderBottom: "1.5px solid #eab308",
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    margin: 0,
+                    fontSize: "1.2rem",
+                    color: "#ffffff",
+                  }}
+                >
+                  {selectedCourse.displayName}
+                </h2>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "8px",
+                    marginTop: "8px",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      padding: "3px 10px",
+                      borderRadius: "999px",
+                      border: "1.5px solid #eab308",
+                      color: "#ffffff",
+                    }}
+                  >
+                    {selectedCourse.displayCategory}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      padding: "3px 10px",
+                      borderRadius: "999px",
+                      border: "1.5px solid #eab308",
+                      color: "#ffffff",
+                    }}
+                  >
+                    {selectedCourse.displayLevel}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedCourse(null)}
+                style={{
+                  padding: "6px 12px",
+                  fontSize: "12.5px",
+                  fontWeight: 600,
+                  borderRadius: "8px",
+                  border: "1.5px solid #eab308",
+                  background: "#09090b",
+                  color: "#ffffff",
+                  cursor: "pointer",
+                }}
+              >
+                Close
+              </button>
+            </div>
+
+            <div
+              style={{
+                fontSize: "14.5px",
+                lineHeight: 1.65,
+                color: "#ffffff",
+                marginBottom: "18px",
+              }}
+            >
+              {overviewLoading && (
+                <p style={{ margin: "0 0 8px", fontSize: "12.5px", opacity: 0.8 }}>
+                  Loading detailed AI overview...
+                </p>
+              )}
+              <ReactMarkdown>{courseOverview}</ReactMarkdown>
+            </div>
+
+            <div
+              style={{
+                borderTop: "1.5px solid #eab308",
+                paddingTop: "14px",
+              }}
+            >
+              <h3
+                style={{
+                  margin: "0 0 10px",
+                  fontSize: "1rem",
+                  color: "#ffffff",
+                }}
+              >
+                YouTube Recommendations
+              </h3>
+
+              {ytLoading ? (
+                <p style={{ margin: 0, fontSize: "13.5px", color: "#ffffff" }}>
+                  Fetching YouTube videos...
+                </p>
+              ) : (
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                  }}
+                >
+                  {ytVideos.map((vid) => (
+                    <a
+                      key={vid.id}
+                      href={vid.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "12px",
+                        padding: "10px 12px",
+                        borderRadius: "10px",
+                        border: "1.5px solid #eab308",
+                        background: "#09090b",
+                        color: "#ffffff",
+                        textDecoration: "none",
+                      }}
+                    >
+                      {vid.thumbnail && (
+                        <img
+                          src={vid.thumbnail}
+                          alt={vid.title}
+                          style={{
+                            width: "96px",
+                            height: "54px",
+                            objectFit: "cover",
+                            borderRadius: "6px",
+                            border: "1px solid #eab308",
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontWeight: 700,
+                            fontSize: "13.5px",
+                            color: "#ffffff",
+                          }}
+                        >
+                          {vid.title}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "12px",
+                            color: "#ffffff",
+                            opacity: 0.8,
+                            marginTop: "3px",
+                          }}
+                        >
+                          {vid.channelTitle} • Watch on YouTube
+                        </div>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Courses Catalog */}
+        {courses.length > 0 && (
+          <section
+            style={{
+              background: "#09090b",
+              color: "#ffffff",
+              border: "1.5px solid #eab308",
+              borderRadius: "14px",
+              padding: "18px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                marginBottom: "12px",
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}>
+                Available Courses
+              </h2>
+              <span
+                style={{
+                  fontSize: "12.5px",
+                  fontWeight: 600,
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  background: "#09090b",
+                  color: "#ffffff",
+                  border: "1.5px solid #eab308",
+                }}
+              >
+                {filteredCourses.length} / {courses.length}
+              </span>
+            </div>
+
+            <input
+              type="text"
+              value={courseSearch}
+              onChange={(e) => setCourseSearch(e.target.value)}
+              placeholder="Search courses (e.g., python, neural, sql)..."
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                padding: "10px 12px",
+                fontSize: "14.5px",
+                marginBottom: "14px",
+                borderRadius: "10px",
+                border: "1.5px solid #eab308",
+                background: "#09090b",
+                color: "#ffffff",
+              }}
+            />
+
+            {filteredCourses.length > 0 ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
+              >
+                {filteredCourses.map((c, idx) => (
+                  <button
+                    key={c.id || idx}
+                    type="button"
+                    onClick={() => handleCourseClick(c)}
+                    style={{
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      border: "1.5px solid #eab308",
+                      background: "#09090b",
+                      cursor: "pointer",
+                      color: "#ffffff",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: "14.5px",
+                        color: "#ffffff",
+                      }}
+                    >
+                      {c.course_name || c.title || c.name || `Course ${idx + 1}`}
+                    </div>
+                    {c.description && (
+                      <p
+                        style={{
+                          margin: "4px 0 0",
+                          fontSize: "13.5px",
+                          color: "#ffffff",
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        {c.description}
+                      </p>
+                    )}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p
+                style={{
+                  margin: 0,
+                  color: "#ffffff",
+                  fontSize: "14px",
+                }}
+              >
+                No courses match "{courseSearch}".
+              </p>
+            )}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
