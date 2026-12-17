@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 
 const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
+const YOUTUBE_API_KEY = ""; // Optional: add YouTube Data API v3 key for live video results
 const MAX_GOAL_CHARS = 300;
 
 const QUICK_GOALS = [
@@ -11,11 +12,33 @@ const QUICK_GOALS = [
   "Data Analysis with Pandas & SQL",
 ];
 
+function buildYouTubeSearchLinks(courseName, category) {
+  const base = `${courseName} ${category || ""}`.trim();
+  const queries = [
+    { label: "Full Course Tutorial", q: `${base} full course tutorial` },
+    { label: "Beginner Crash Course", q: `${base} crash course for beginners` },
+    { label: "Practical Walkthrough", q: `${base} practical guide examples` },
+  ];
+
+  return queries.map((item, i) => ({
+    id: `${i}-${item.q}`,
+    title: `${courseName} — ${item.label}`,
+    channelTitle: "YouTube Search",
+    url: `https://www.youtube.com/results?search_query=${encodeURIComponent(item.q)}`,
+    thumbnail: null,
+  }));
+}
+
 export default function App() {
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
   const [courseSearch, setCourseSearch] = useState("");
+  const [selectedCourse, setSelectedCourse] = useState(null);
+  const [courseOverview, setCourseOverview] = useState("");
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [ytVideos, setYtVideos] = useState([]);
+  const [ytLoading, setYtLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -66,6 +89,87 @@ export default function App() {
     }
   };
 
+  const loadYouTubeRecommendations = async (courseName, category) => {
+    const fallbackLinks = buildYouTubeSearchLinks(courseName, category);
+
+    if (!YOUTUBE_API_KEY) {
+      setYtVideos(fallbackLinks);
+      return;
+    }
+
+    setYtLoading(true);
+    try {
+      const q = encodeURIComponent(`${courseName} ${category || ""} tutorial`);
+      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=4&q=${q}&key=${YOUTUBE_API_KEY}`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (res.ok && Array.isArray(data.items) && data.items.length > 0) {
+        const mapped = data.items
+          .filter((item) => item.id?.videoId)
+          .map((item) => ({
+            id: item.id.videoId,
+            title: item.snippet?.title || courseName,
+            channelTitle: item.snippet?.channelTitle || "YouTube",
+            url: `https://www.youtube.com/watch?v=${item.id.videoId}`,
+            thumbnail:
+              item.snippet?.thumbnails?.medium?.url ||
+              item.snippet?.thumbnails?.default?.url ||
+              null,
+          }));
+        setYtVideos(mapped.length > 0 ? mapped : fallbackLinks);
+      } else {
+        setYtVideos(fallbackLinks);
+      }
+    } catch {
+      setYtVideos(fallbackLinks);
+    } finally {
+      setYtLoading(false);
+    }
+  };
+
+  const handleCourseClick = async (course) => {
+    const courseName =
+      course.course_name || course.title || course.name || "Course";
+    const category = course.category || "General";
+    const level = course.difficulty_level || "All Levels";
+    const desc = course.description || "";
+
+    setSelectedCourse({
+      ...course,
+      displayName: courseName,
+      displayCategory: category,
+      displayLevel: level,
+      displayDesc: desc,
+    });
+
+    setCourseOverview(
+      `**${courseName}** (${category} • ${level})\n\n${
+        desc || "Structured learning module covering core concepts and practical application."
+      }\n\n* **Target Level:** ${level}\n* **Stream / Category:** ${category}\n* **Recommended Approach:** Watch a foundational lecture, take notes on key terminology, and practice with mini-exercises.`
+    );
+
+    loadYouTubeRecommendations(courseName, category);
+
+    setOverviewLoading(true);
+    try {
+      const prompt = `Give a concise, detailed course overview for "${courseName}" (Category: ${category}, Level: ${level}). Include: 1) What you will learn, 2) Key topics/modules, 3) Prerequisites, and 4) A quick study tip.`;
+      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userGoal: prompt }),
+      });
+      const data = await res.json();
+      if (res.ok && data.recommendation) {
+        setCourseOverview(data.recommendation);
+      }
+    } catch {
+      // Keep immediate overview if network request fails
+    } finally {
+      setOverviewLoading(false);
+    }
+  };
+
   const handleRecommend = async (e) => {
     e.preventDefault();
     await fetchRecommendation(userGoal);
@@ -97,9 +201,10 @@ export default function App() {
   const filteredCourses = courses.filter((c) => {
     const q = courseSearch.trim().toLowerCase();
     if (!q) return true;
-    const title = (c.title || c.name || "").toLowerCase();
+    const title = (c.course_name || c.title || c.name || "").toLowerCase();
+    const category = (c.category || "").toLowerCase();
     const desc = (c.description || "").toLowerCase();
-    return title.includes(q) || desc.includes(q);
+    return title.includes(q) || category.includes(q) || desc.includes(q);
   });
 
   return (
@@ -292,203 +397,4 @@ export default function App() {
                   textAlign: "left",
                 }}
               >
-                {goal}
-              </button>
-            ))}
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              style={{
-                marginTop: "14px",
-                padding: "11px 13px",
-                borderRadius: "10px",
-                background: "#09090b",
-                border: "1.5px solid #eab308",
-                color: "#ffffff",
-                fontSize: "14px",
-              }}
-            >
-              {error}
-            </div>
-          )}
-        </section>
-
-        {/* Recommendation Output */}
-        {recommendation && (
-          <section
-            style={{
-              background: "#09090b",
-              color: "#ffffff",
-              border: "1.5px solid #eab308",
-              borderRadius: "14px",
-              padding: "18px",
-              marginBottom: "20px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "10px",
-                paddingBottom: "10px",
-                marginBottom: "12px",
-                borderBottom: "1.5px solid #eab308",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: "#ffffff",
-                }}
-              >
-                Recommended Learning Path
-              </span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                style={{
-                  padding: "6px 12px",
-                  fontSize: "12.5px",
-                  fontWeight: 600,
-                  borderRadius: "8px",
-                  border: "1.5px solid #eab308",
-                  background: copied ? "#eab308" : "#09090b",
-                  color: "#ffffff",
-                  cursor: "pointer",
-                }}
-              >
-                {copied ? "Copied!" : "Copy"}
-              </button>
-            </div>
-            <div
-              style={{
-                fontSize: "14.5px",
-                lineHeight: 1.65,
-                overflowX: "auto",
-                color: "#ffffff",
-              }}
-            >
-              <ReactMarkdown>{recommendation}</ReactMarkdown>
-            </div>
-          </section>
-        )}
-
-        {/* Courses Catalog */}
-        {courses.length > 0 && (
-          <section
-            style={{
-              background: "#09090b",
-              color: "#ffffff",
-              border: "1.5px solid #eab308",
-              borderRadius: "14px",
-              padding: "18px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-                marginBottom: "12px",
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}>
-                Available Courses
-              </h2>
-              <span
-                style={{
-                  fontSize: "12.5px",
-                  fontWeight: 600,
-                  padding: "4px 10px",
-                  borderRadius: "999px",
-                  background: "#09090b",
-                  color: "#ffffff",
-                  border: "1.5px solid #eab308",
-                }}
-              >
-                {filteredCourses.length} / {courses.length}
-              </span>
-            </div>
-
-            <input
-              type="text"
-              value={courseSearch}
-              onChange={(e) => setCourseSearch(e.target.value)}
-              placeholder="Search courses (e.g., python, neural, sql)..."
-              style={{
-                width: "100%",
-                boxSizing: "border-box",
-                padding: "10px 12px",
-                fontSize: "14.5px",
-                marginBottom: "14px",
-                borderRadius: "10px",
-                border: "1.5px solid #eab308",
-                background: "#09090b",
-                color: "#ffffff",
-              }}
-            />
-
-            {filteredCourses.length > 0 ? (
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                }}
-              >
-                {filteredCourses.map((c, idx) => (
-                  <div
-                    key={c.id || idx}
-                    style={{
-                      padding: "12px 14px",
-                      borderRadius: "10px",
-                      border: "1.5px solid #eab308",
-                      background: "#09090b",
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        fontSize: "14.5px",
-                        color: "#ffffff",
-                      }}
-                    >
-                      {c.title || c.name || `Course ${idx + 1}`}
-                    </div>
-                    {c.description && (
-                      <p
-                        style={{
-                          margin: "4px 0 0",
-                          fontSize: "13.5px",
-                          color: "#ffffff",
-                          lineHeight: 1.45,
-                        }}
-                      >
-                        {c.description}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p
-                style={{
-                  margin: 0,
-                  color: "#ffffff",
-                  fontSize: "14px",
-                }}
-              >
-                No courses match "{courseSearch}".
-              </p>
-            )}
-          </section>
-        )}
-      </div>
-    </div>
-  );
-}
+                {goal
