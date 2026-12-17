@@ -4,8 +4,9 @@ import ReactMarkdown from "react-markdown";
 const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
 const YOUTUBE_API_KEY = ""; // Optional: add YouTube Data API v3 key for live video results
 const MAX_GOAL_CHARS = 300;
-const LOGO_IMAGE_SRC = "/corsathi-logo.png";
-const BACKGROUND_IMAGE_SRC = "/corsathi-bg.jpg";
+const BASE_PATH = import.meta.env?.BASE_URL || "/";
+const LOGO_IMAGE_SRC = `${BASE_PATH}corsathi-logo.png`.replace(/\/\/+/g, "/");
+const BACKGROUND_IMAGE_SRC = `${BASE_PATH}corsathi-bg.jpg`.replace(/\/\/+/g, "/");
 
 const QUICK_GOALS = [
   "Learn Python",
@@ -17,51 +18,73 @@ const QUICK_GOALS = [
 function getCourseVisualTheme(category = "", courseName = "") {
   const text = `${category} ${courseName}`.toLowerCase();
 
-  if (text.includes("finance") || text.includes("business") || text.includes("econ") || text.includes("sales")) {
+  if (
+    text.includes("finance") ||
+    text.includes("business") ||
+    text.includes("econ") ||
+    text.includes("sales")
+  ) {
     return {
       badge: "FINANCE & STRATEGY",
       glyph: "₹ / %",
-      accent: "#eab308",
-      motif: "bars",
     };
   }
-  if (text.includes("engineering") || text.includes("circuit") || text.includes("fluid") || text.includes("cad") || text.includes("thermo") || text.includes("control")) {
+  if (
+    text.includes("engineering") ||
+    text.includes("circuit") ||
+    text.includes("fluid") ||
+    text.includes("cad") ||
+    text.includes("thermo") ||
+    text.includes("control")
+  ) {
     return {
       badge: "CORE ENGINEERING",
       glyph: "⚙",
-      accent: "#eab308",
-      motif: "grid",
     };
   }
-  if (text.includes("design") || text.includes("video") || text.includes("color") || text.includes("photo") || text.includes("3d") || text.includes("brand")) {
+  if (
+    text.includes("design") ||
+    text.includes("video") ||
+    text.includes("color") ||
+    text.includes("photo") ||
+    text.includes("3d") ||
+    text.includes("brand")
+  ) {
     return {
       badge: "DESIGN & MEDIA",
       glyph: "✦",
-      accent: "#eab308",
-      motif: "frame",
     };
   }
-  if (text.includes("health") || text.includes("bio") || text.includes("anatomy") || text.includes("nutrition") || text.includes("pharma") || text.includes("mental")) {
+  if (
+    text.includes("health") ||
+    text.includes("bio") ||
+    text.includes("anatomy") ||
+    text.includes("nutrition") ||
+    text.includes("pharma") ||
+    text.includes("mental")
+  ) {
     return {
       badge: "HEALTH & SCIENCES",
       glyph: "✚",
-      accent: "#eab308",
-      motif: "pulse",
     };
   }
-  if (text.includes("law") || text.includes("humanities") || text.includes("psych") || text.includes("speaking") || text.includes("writing") || text.includes("ethics") || text.includes("geopolit")) {
+  if (
+    text.includes("law") ||
+    text.includes("humanities") ||
+    text.includes("psych") ||
+    text.includes("speaking") ||
+    text.includes("writing") ||
+    text.includes("ethics") ||
+    text.includes("geopolit")
+  ) {
     return {
       badge: "HUMANITIES & LAW",
       glyph: "§",
-      accent: "#eab308",
-      motif: "chapters",
     };
   }
   return {
     badge: "TECH & AI",
     glyph: "</>",
-    accent: "#eab308",
-    motif: "code",
   };
 }
 
@@ -104,8 +127,22 @@ function CourseArtwork({ courseName, category, level }) {
         <line x1="80" y1="0" x2="80" y2="160" stroke="#eab308" strokeWidth="1" />
         <line x1="200" y1="0" x2="200" y2="160" stroke="#eab308" strokeWidth="1" />
         <line x1="320" y1="0" x2="320" y2="160" stroke="#eab308" strokeWidth="1" />
-        <circle cx="330" cy="80" r="52" fill="none" stroke="#eab308" strokeWidth="1.5" />
-        <circle cx="330" cy="80" r="30" fill="none" stroke="#eab308" strokeWidth="1.5" />
+        <circle
+          cx="330"
+          cy="80"
+          r="52"
+          fill="none"
+          stroke="#eab308"
+          strokeWidth="1.5"
+        />
+        <circle
+          cx="330"
+          cy="80"
+          r="30"
+          fill="none"
+          stroke="#eab308"
+          strokeWidth="1.5"
+        />
       </svg>
 
       <div style={{ position: "relative", zIndex: 1, maxWidth: "68%" }}>
@@ -168,6 +205,28 @@ function CourseArtwork({ courseName, category, level }) {
         {theme.glyph}
       </div>
     </div>
+  );
+}
+
+function ExploreButton({ label = "Explore", onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        padding: "5px 11px",
+        fontSize: "12px",
+        fontWeight: 700,
+        borderRadius: "8px",
+        border: "1.5px solid #eab308",
+        background: "rgba(9, 9, 11, 0.9)",
+        color: "#eab308",
+        cursor: "pointer",
+        flexShrink: 0,
+      }}
+    >
+      {label} →
+    </button>
   );
 }
 
@@ -340,6 +399,9 @@ function buildYouTubeSearchLinks(courseName, category) {
 }
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState("home"); // "home" | "explore"
+  const [exploreSource, setExploreSource] = useState("slideshow"); // "goal" | "recommendation" | "catalog" | "slideshow"
+
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
@@ -347,6 +409,9 @@ export default function App() {
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [courseOverview, setCourseOverview] = useState("");
   const [overviewLoading, setOverviewLoading] = useState(false);
+  const [exploreDetail, setExploreDetail] = useState("");
+  const [exploreLoading, setExploreLoading] = useState(false);
+
   const [ytVideos, setYtVideos] = useState([]);
   const [ytLoading, setYtLoading] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -361,13 +426,13 @@ export default function App() {
 
   // Voice-to-text & picture search state
   const [listening, setListening] = useState(false);
-  const [pickedImage, setPickedImage] = useState(null); // { name, previewUrl }
+  const [pickedImage, setPickedImage] = useState(null);
   const recognitionRef = useRef(null);
   const fileInputRef = useRef(null);
 
   // Top-left three-dot menu & auth modal state
   const [menuOpen, setMenuOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState(null); // "login" | "signin" | null
+  const [authModalMode, setAuthModalMode] = useState(null);
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -391,12 +456,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!autoPlaySlides || courses.length <= 1) return;
+    if (!autoPlaySlides || courses.length <= 1 || activeTab !== "home") return;
     const timer = setInterval(() => {
       setSlideIndex((prev) => (prev + 1) % courses.length);
     }, 3600);
     return () => clearInterval(timer);
-  }, [autoPlaySlides, courses.length]);
+  }, [autoPlaySlides, courses.length, activeTab]);
 
   useEffect(() => {
     return () => {
@@ -417,6 +482,15 @@ export default function App() {
     if (courses.length === 0) return null;
     return courses[slideIndex % courses.length];
   }, [courses, slideIndex]);
+
+  const filteredCourses = courses.filter((c) => {
+    const q = courseSearch.trim().toLowerCase();
+    if (!q) return true;
+    const title = (c.course_name || c.title || c.name || "").toLowerCase();
+    const category = (c.category || "").toLowerCase();
+    const desc = (c.description || "").toLowerCase();
+    return title.includes(q) || category.includes(q) || desc.includes(q);
+  });
 
   const completeSocialLogin = (providerName, displayName, email) => {
     const userData = {
@@ -659,7 +733,7 @@ export default function App() {
     }
   };
 
-  const handleCourseClick = async (course) => {
+  const populateCourseDetails = async (course, openTab = false) => {
     const courseName =
       course.course_name || course.title || course.name || "Course";
     const category = course.category || "General";
@@ -674,18 +748,23 @@ export default function App() {
       displayDesc: desc,
     });
 
-    setCourseOverview(
-      `**${courseName}** (${category} • ${level})\n\n${
-        desc ||
-        "Structured learning module covering core concepts and practical application."
-      }\n\n* **Target Level:** ${level}\n* **Stream / Category:** ${category}\n* **Recommended Approach:** Watch a foundational lecture, take notes on key terminology, and practice with mini-exercises.`
-    );
+    const fallbackText = `### ${courseName}\n* **Category:** ${category}\n* **Level:** ${level}\n\n${
+      desc ||
+      "Structured learning module covering core concepts and practical application."
+    }\n\n### Precise Study Breakdown\n1. **Foundations:** Core terminology, setup, and syntax/concepts.\n2. **Hands-On Practice:** Small guided tasks and real examples.\n3. **Mini Project:** Build a practical output to lock in retention.`;
 
+    setCourseOverview(fallbackText);
+    setExploreDetail(fallbackText);
     loadYouTubeRecommendations(courseName, category);
 
+    if (openTab) {
+      setActiveTab("explore");
+    }
+
     setOverviewLoading(true);
+    setExploreLoading(true);
     try {
-      const prompt = `Give a concise, detailed course overview for "${courseName}" (Category: ${category}, Level: ${level}). Include: 1) What you will learn, 2) Key topics/modules, 3) Prerequisites, and 4) A quick study tip.`;
+      const prompt = `Provide a precise, structured deep-dive for the course "${courseName}" (Category: ${category}, Level: ${level}). Include: 1) Core Learning Outcomes, 2) Week-by-Week / Module Breakdown, 3) Prerequisites & Tools, 4) Practical Project Idea, and 5) Common Mistakes to Avoid.`;
       const res = await fetch(`${API_BASE_URL}/api/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -694,11 +773,107 @@ export default function App() {
       const data = await res.json();
       if (res.ok && data.recommendation) {
         setCourseOverview(data.recommendation);
+        setExploreDetail(data.recommendation);
       }
     } catch {
-      // Keep immediate overview if network request fails
+      // Keep immediate structured text if request fails
     } finally {
       setOverviewLoading(false);
+      setExploreLoading(false);
+    }
+  };
+
+  const handleCourseClick = async (course) => {
+    await populateCourseDetails(course, false);
+  };
+
+  const handleExploreSection = async (sectionKey) => {
+    setExploreSource(sectionKey);
+    setActiveTab("explore");
+
+    if (sectionKey === "slideshow" && activeSlideCourse) {
+      await populateCourseDetails(activeSlideCourse, true);
+      return;
+    }
+
+    if (sectionKey === "catalog") {
+      const sampleList = filteredCourses.slice(0, 8);
+      const summaryLines = sampleList
+        .map(
+          (c, i) =>
+            `${i + 1}. **${c.course_name || c.title || c.name || `Course ${i + 1}`}** (${
+              c.category || "General"
+            } • ${c.difficulty_level || "All Levels"}) — ${
+              c.description || "Structured module"
+            }`
+        )
+        .join("\n");
+
+      const baseCatalogText = `### Catalog Deep-Dive (${filteredCourses.length} matching of ${courses.length} total)\n${
+        courseSearch.trim() ? `* **Active Filter:** "${courseSearch.trim()}"\n` : ""
+      }\n${summaryLines || "No courses available."}`;
+
+      setExploreDetail(baseCatalogText);
+      if (sampleList[0]) {
+        loadYouTubeRecommendations(
+          sampleList[0].course_name || sampleList[0].title || "Course",
+          sampleList[0].category || ""
+        );
+      }
+
+      setExploreLoading(true);
+      try {
+        const prompt = `Give a precise learning guide for filtering and picking from these courses: ${sampleList
+          .map((c) => c.course_name || c.title || c.name)
+          .join(", ")}. Group them by beginner-to-advanced sequence and suggest how to choose one.`;
+        const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userGoal: prompt }),
+        });
+        const data = await res.json();
+        if (res.ok && data.recommendation) {
+          setExploreDetail(`${baseCatalogText}\n\n### Sequencing & Selection Guide\n${data.recommendation}`);
+        }
+      } catch {
+        // Keep catalog summary
+      } finally {
+        setExploreLoading(false);
+      }
+      return;
+    }
+
+    if (sectionKey === "recommendation" && recommendation) {
+      const recDetail = `### Detailed Roadmap Breakdown\n${recommendation}\n\n### Execution Checklist\n* Pick **one** primary course first and complete fundamentals before jumping.\n* Maintain a daily notes + practice log.\n* Build a small project after each milestone.`;
+      setExploreDetail(recDetail);
+      loadYouTubeRecommendations(userGoal || "Python programming", "tutorial");
+      return;
+    }
+
+    // Default / "goal" section explore
+    const goalText =
+      userGoal.trim() || "Learn Python, Machine Learning, and practical projects";
+    const initialGoalText = `### Goal Deep-Dive: "${goalText}"\n* **Focus Area:** ${goalText}\n* **Step 1:** Clarify target outcome (fundamentals, exam/interview prep, or real project).\n* **Step 2:** Follow a structured beginner-to-intermediate progression.\n* **Step 3:** Validate skills via hands-on exercises.`;
+
+    setExploreDetail(initialGoalText);
+    loadYouTubeRecommendations(goalText, "roadmap tutorial");
+
+    setExploreLoading(true);
+    try {
+      const prompt = `Create a precise, actionable step-by-step learning plan for the goal: "${goalText}". Include milestones, estimated effort breakdown, recommended sequence, and first hands-on exercise.`;
+      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userGoal: prompt }),
+      });
+      const data = await res.json();
+      if (res.ok && data.recommendation) {
+        setExploreDetail(data.recommendation);
+      }
+    } catch {
+      // Keep initial goal breakdown
+    } finally {
+      setExploreLoading(false);
     }
   };
 
@@ -741,20 +916,18 @@ export default function App() {
     clearPickedImage();
   };
 
-  const filteredCourses = courses.filter((c) => {
-    const q = courseSearch.trim().toLowerCase();
-    if (!q) return true;
-    const title = (c.course_name || c.title || c.name || "").toLowerCase();
-    const category = (c.category || "").toLowerCase();
-    const desc = (c.description || "").toLowerCase();
-    return title.includes(q) || category.includes(q) || desc.includes(q);
-  });
-
   const activeSlideName =
     activeSlideCourse?.course_name ||
     activeSlideCourse?.title ||
     activeSlideCourse?.name ||
     `Course ${(slideIndex % Math.max(courses.length, 1)) + 1}`;
+
+  const sectionLabels = {
+    goal: "Goal & Search",
+    recommendation: "Recommended Learning Path",
+    catalog: "Available Courses Catalog",
+    slideshow: "Course Spotlight Slideshow",
+  };
 
   return (
     <div
@@ -763,10 +936,11 @@ export default function App() {
         backgroundColor: "#09090b",
         backgroundImage: bgImageFailed
           ? "none"
-          : `linear-gradient(rgba(9, 9, 11, 0.32), rgba(9, 9, 11, 0.45)), url("${BACKGROUND_IMAGE_SRC}")`,
+          : `linear-gradient(rgba(9, 9, 11, 0.28), rgba(9, 9, 11, 0.42)), url("${BACKGROUND_IMAGE_SRC}")`,
         backgroundSize: "cover",
-        backgroundPosition: "center",
-        backgroundAttachment: "fixed",
+        backgroundPosition: "center top",
+        backgroundRepeat: "no-repeat",
+        backgroundAttachment: "scroll",
         color: "#ffffff",
         fontFamily:
           "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
@@ -1166,7 +1340,7 @@ export default function App() {
         {/* Header */}
         <header
           style={{
-            padding: "4px 0 20px",
+            padding: "4px 0 14px",
             textAlign: "center",
           }}
         >
@@ -1197,288 +1371,1005 @@ export default function App() {
           >
             Your AI based personal course guide
           </p>
+
+          {/* Tab Switcher: Home vs Explore */}
+          <div
+            role="tablist"
+            style={{
+              display: "inline-flex",
+              gap: "8px",
+              marginTop: "14px",
+              padding: "4px",
+              borderRadius: "12px",
+              border: "1.5px solid #eab308",
+              background: "rgba(9, 9, 11, 0.9)",
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "home"}
+              onClick={() => setActiveTab("home")}
+              style={{
+                padding: "7px 16px",
+                fontSize: "13px",
+                fontWeight: 700,
+                borderRadius: "8px",
+                border: "none",
+                background: activeTab === "home" ? "#eab308" : "transparent",
+                color: "#ffffff",
+                cursor: "pointer",
+              }}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "explore"}
+              onClick={() => handleExploreSection(exploreSource)}
+              style={{
+                padding: "7px 16px",
+                fontSize: "13px",
+                fontWeight: 700,
+                borderRadius: "8px",
+                border: "none",
+                background: activeTab === "explore" ? "#eab308" : "transparent",
+                color: "#ffffff",
+                cursor: "pointer",
+              }}
+            >
+              Explore
+            </button>
+          </div>
         </header>
 
-        {/* Goal Input Card */}
-        <section
-          style={{
-            background: "rgba(9, 9, 11, 0.88)",
-            color: "#ffffff",
-            border: "1.5px solid #eab308",
-            borderRadius: "14px",
-            padding: "18px",
-            marginBottom: "18px",
-          }}
-        >
-          <form onSubmit={handleRecommend}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        {activeTab === "home" ? (
+          <>
+            {/* Goal Input Card */}
+            <section
+              style={{
+                background: "rgba(9, 9, 11, 0.88)",
+                color: "#ffffff",
+                border: "1.5px solid #eab308",
+                borderRadius: "14px",
+                padding: "18px",
+                marginBottom: "18px",
+              }}
+            >
               <div
                 style={{
                   display: "flex",
                   alignItems: "center",
+                  justifyContent: "space-between",
                   gap: "8px",
-                  padding: "6px 8px 6px 14px",
-                  borderRadius: "10px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
+                  marginBottom: "10px",
                 }}
               >
-                <input
-                  type="text"
-                  value={userGoal}
-                  maxLength={MAX_GOAL_CHARS}
-                  onChange={(e) => setUserGoal(e.target.value)}
-                  placeholder={
-                    listening ? "Listening..." : "e.g., Learn Python, ML, and APIs"
-                  }
+                <span
                   style={{
-                    flex: 1,
-                    minWidth: 0,
-                    border: "none",
-                    background: "transparent",
-                    color: "#ffffff",
-                    fontSize: "15px",
-                    padding: "6px 0",
-                    outline: "none",
-                  }}
-                />
-
-                <button
-                  type="button"
-                  aria-label={listening ? "Stop voice input" : "Voice to text search"}
-                  title={listening ? "Listening... tap to stop" : "Voice to text"}
-                  onClick={handleVoiceToggle}
-                  style={{
-                    width: "36px",
-                    height: "36px",
-                    borderRadius: "8px",
-                    border: "1.5px solid #eab308",
-                    background: listening ? "#eab308" : "rgba(9, 9, 11, 0.88)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                    flexShrink: 0,
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
                   }}
                 >
-                  <MicIcon active={listening} />
-                </button>
-
-                <button
-                  type="button"
-                  aria-label="Picture search"
-                  title="Search using a picture"
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{
-                    width: "36px",
-                    height: "36px",
-                    borderRadius: "8px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.88)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                    flexShrink: 0,
-                  }}
-                >
-                  <CameraIcon />
-                </button>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePictureSelect}
-                  style={{ display: "none" }}
+                  Learning Goal & Discovery
+                </span>
+                <ExploreButton
+                  label="Explore Goal"
+                  onClick={() => handleExploreSection("goal")}
                 />
               </div>
 
-              {pickedImage && (
+              <form onSubmit={handleRecommend}>
                 <div
                   style={{
                     display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
+                    flexDirection: "column",
                     gap: "10px",
-                    padding: "8px 10px",
-                    borderRadius: "10px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.88)",
                   }}
                 >
                   <div
                     style={{
                       display: "flex",
                       alignItems: "center",
-                      gap: "10px",
-                      minWidth: 0,
+                      gap: "8px",
+                      padding: "6px 8px 6px 14px",
+                      borderRadius: "10px",
+                      border: "1.5px solid #eab308",
+                      background: "rgba(9, 9, 11, 0.88)",
                     }}
                   >
-                    <img
-                      src={pickedImage.previewUrl}
-                      alt={pickedImage.name}
+                    <input
+                      type="text"
+                      value={userGoal}
+                      maxLength={MAX_GOAL_CHARS}
+                      onChange={(e) => setUserGoal(e.target.value)}
+                      placeholder={
+                        listening
+                          ? "Listening..."
+                          : "e.g., Learn Python, ML, and APIs"
+                      }
                       style={{
-                        width: "44px",
-                        height: "44px",
-                        objectFit: "cover",
-                        borderRadius: "6px",
-                        border: "1px solid #eab308",
-                        flexShrink: 0,
+                        flex: 1,
+                        minWidth: 0,
+                        border: "none",
+                        background: "transparent",
+                        color: "#ffffff",
+                        fontSize: "15px",
+                        padding: "6px 0",
+                        outline: "none",
                       }}
                     />
-                    <span
+
+                    <button
+                      type="button"
+                      aria-label={
+                        listening ? "Stop voice input" : "Voice to text search"
+                      }
+                      title={
+                        listening ? "Listening... tap to stop" : "Voice to text"
+                      }
+                      onClick={handleVoiceToggle}
                       style={{
-                        fontSize: "12.5px",
-                        color: "#ffffff",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        width: "36px",
+                        height: "36px",
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: listening
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.88)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: "pointer",
+                        flexShrink: 0,
                       }}
                     >
-                      {pickedImage.name}
-                    </span>
+                      <MicIcon active={listening} />
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label="Picture search"
+                      title="Search using a picture"
+                      onClick={() => fileInputRef.current?.click()}
+                      style={{
+                        width: "36px",
+                        height: "36px",
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <CameraIcon />
+                    </button>
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePictureSelect}
+                      style={{ display: "none" }}
+                    />
                   </div>
-                  <button
-                    type="button"
-                    onClick={clearPickedImage}
+
+                  {pickedImage && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        padding: "8px 10px",
+                        borderRadius: "10px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.88)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "10px",
+                          minWidth: 0,
+                        }}
+                      >
+                        <img
+                          src={pickedImage.previewUrl}
+                          alt={pickedImage.name}
+                          style={{
+                            width: "44px",
+                            height: "44px",
+                            objectFit: "cover",
+                            borderRadius: "6px",
+                            border: "1px solid #eab308",
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontSize: "12.5px",
+                            color: "#ffffff",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {pickedImage.name}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearPickedImage}
+                        style={{
+                          padding: "4px 9px",
+                          fontSize: "12px",
+                          borderRadius: "6px",
+                          border: "1px solid #eab308",
+                          background: "rgba(9, 9, 11, 0.88)",
+                          color: "#ffffff",
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+
+                  <div
                     style={{
-                      padding: "4px 9px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
                       fontSize: "12px",
-                      borderRadius: "6px",
-                      border: "1px solid #eab308",
-                      background: "rgba(9, 9, 11, 0.88)",
                       color: "#ffffff",
-                      cursor: "pointer",
-                      flexShrink: 0,
                     }}
                   >
-                    Remove
-                  </button>
-                </div>
-              )}
+                    <span>
+                      {listening
+                        ? "Speak your topic or course goal..."
+                        : "Tip: Tap mic for voice or camera for picture search"}
+                    </span>
+                    <span>
+                      {userGoal.length}/{MAX_GOAL_CHARS}
+                    </span>
+                  </div>
 
+                  <div style={{ display: "flex", gap: "8px", marginTop: "2px" }}>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      style={{
+                        flex: 1,
+                        padding: "11px 16px",
+                        fontSize: "15px",
+                        fontWeight: 700,
+                        borderRadius: "10px",
+                        border: "1.5px solid #eab308",
+                        background: "#eab308",
+                        color: "#ffffff",
+                        cursor: loading ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {loading
+                        ? "Generating Roadmap..."
+                        : "Get Recommendations"}
+                    </button>
+
+                    {(userGoal || recommendation || error || pickedImage) && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={handleClear}
+                        style={{
+                          padding: "11px 14px",
+                          fontSize: "14px",
+                          fontWeight: 600,
+                          borderRadius: "10px",
+                          border: "1.5px solid #eab308",
+                          background: "rgba(9, 9, 11, 0.88)",
+                          color: "#ffffff",
+                          cursor: loading ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </form>
+
+              {/* Quick Goal Chips */}
               <div
                 style={{
                   display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  fontSize: "12px",
-                  color: "#ffffff",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  marginTop: "14px",
                 }}
               >
-                <span>
-                  {listening
-                    ? "Speak your topic or course goal..."
-                    : "Tip: Tap mic for voice or camera for picture search"}
-                </span>
-                <span>
-                  {userGoal.length}/{MAX_GOAL_CHARS}
-                </span>
-              </div>
-
-              <div style={{ display: "flex", gap: "8px", marginTop: "2px" }}>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  style={{
-                    flex: 1,
-                    padding: "11px 16px",
-                    fontSize: "15px",
-                    fontWeight: 700,
-                    borderRadius: "10px",
-                    border: "1.5px solid #eab308",
-                    background: "#eab308",
-                    color: "#ffffff",
-                    cursor: loading ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {loading ? "Generating Roadmap..." : "Get Recommendations"}
-                </button>
-
-                {(userGoal || recommendation || error || pickedImage) && (
+                {QUICK_GOALS.map((goal) => (
                   <button
+                    key={goal}
                     type="button"
                     disabled={loading}
-                    onClick={handleClear}
+                    onClick={() => handleChipClick(goal)}
                     style={{
-                      padding: "11px 14px",
-                      fontSize: "14px",
-                      fontWeight: 600,
-                      borderRadius: "10px",
+                      padding: "7px 12px",
+                      fontSize: "13px",
+                      fontWeight: 500,
+                      borderRadius: "999px",
                       border: "1.5px solid #eab308",
                       background: "rgba(9, 9, 11, 0.88)",
                       color: "#ffffff",
                       cursor: loading ? "not-allowed" : "pointer",
+                      textAlign: "left",
                     }}
                   >
-                    Clear
+                    {goal}
                   </button>
-                )}
+                ))}
               </div>
-            </div>
-          </form>
 
-          {/* Quick Goal Chips */}
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "8px",
-              marginTop: "14px",
-            }}
-          >
-            {QUICK_GOALS.map((goal) => (
-              <button
-                key={goal}
-                type="button"
-                disabled={loading}
-                onClick={() => handleChipClick(goal)}
+              {error && (
+                <div
+                  role="alert"
+                  style={{
+                    marginTop: "14px",
+                    padding: "11px 13px",
+                    borderRadius: "10px",
+                    background: "rgba(9, 9, 11, 0.88)",
+                    border: "1.5px solid #eab308",
+                    color: "#ffffff",
+                    fontSize: "14px",
+                  }}
+                >
+                  {error}
+                </div>
+              )}
+            </section>
+
+            {/* Recommendation Output */}
+            {recommendation && (
+              <section
                 style={{
-                  padding: "7px 12px",
-                  fontSize: "13px",
-                  fontWeight: 500,
-                  borderRadius: "999px",
-                  border: "1.5px solid #eab308",
                   background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
-                  cursor: loading ? "not-allowed" : "pointer",
-                  textAlign: "left",
+                  border: "1.5px solid #eab308",
+                  borderRadius: "14px",
+                  padding: "18px",
+                  marginBottom: "20px",
                 }}
               >
-                {goal}
-              </button>
-            ))}
-          </div>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    paddingBottom: "10px",
+                    marginBottom: "12px",
+                    borderBottom: "1.5px solid #eab308",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      color: "#ffffff",
+                    }}
+                  >
+                    Recommended Learning Path
+                  </span>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <ExploreButton
+                      label="Explore"
+                      onClick={() => handleExploreSection("recommendation")}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopy}
+                      style={{
+                        padding: "6px 12px",
+                        fontSize: "12.5px",
+                        fontWeight: 600,
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: copied
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {copied ? "Copied!" : "Copy"}
+                    </button>
+                  </div>
+                </div>
+                <div
+                  style={{
+                    fontSize: "14.5px",
+                    lineHeight: 1.65,
+                    overflowX: "auto",
+                    color: "#ffffff",
+                  }}
+                >
+                  <ReactMarkdown>{recommendation}</ReactMarkdown>
+                </div>
+              </section>
+            )}
 
-          {error && (
-            <div
-              role="alert"
-              style={{
-                marginTop: "14px",
-                padding: "11px 13px",
-                borderRadius: "10px",
-                background: "rgba(9, 9, 11, 0.88)",
-                border: "1.5px solid #eab308",
-                color: "#ffffff",
-                fontSize: "14px",
-              }}
-            >
-              {error}
-            </div>
-          )}
-        </section>
+            {/* Selected Course Detail + YouTube Recommendations */}
+            {selectedCourse && (
+              <section
+                style={{
+                  background: "rgba(9, 9, 11, 0.88)",
+                  color: "#ffffff",
+                  border: "1.5px solid #eab308",
+                  borderRadius: "14px",
+                  padding: "18px",
+                  marginBottom: "20px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    paddingBottom: "12px",
+                    marginBottom: "14px",
+                    borderBottom: "1.5px solid #eab308",
+                  }}
+                >
+                  <div>
+                    <h2
+                      style={{
+                        margin: 0,
+                        fontSize: "1.2rem",
+                        color: "#ffffff",
+                      }}
+                    >
+                      {selectedCourse.displayName}
+                    </h2>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "8px",
+                        marginTop: "8px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          padding: "3px 10px",
+                          borderRadius: "999px",
+                          border: "1.5px solid #eab308",
+                          color: "#ffffff",
+                        }}
+                      >
+                        {selectedCourse.displayCategory}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          padding: "3px 10px",
+                          borderRadius: "999px",
+                          border: "1.5px solid #eab308",
+                          color: "#ffffff",
+                        }}
+                      >
+                        {selectedCourse.displayLevel}
+                      </span>
+                    </div>
+                  </div>
 
-        {/* Recommendation Output */}
-        {recommendation && (
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <ExploreButton
+                      label="Full Tab"
+                      onClick={() => populateCourseDetails(selectedCourse, true)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCourse(null)}
+                      style={{
+                        padding: "6px 12px",
+                        fontSize: "12.5px",
+                        fontWeight: 600,
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    fontSize: "14.5px",
+                    lineHeight: 1.65,
+                    color: "#ffffff",
+                    marginBottom: "18px",
+                  }}
+                >
+                  {overviewLoading && (
+                    <p
+                      style={{
+                        margin: "0 0 8px",
+                        fontSize: "12.5px",
+                        opacity: 0.8,
+                      }}
+                    >
+                      Loading detailed AI overview...
+                    </p>
+                  )}
+                  <ReactMarkdown>{courseOverview}</ReactMarkdown>
+                </div>
+
+                <div
+                  style={{
+                    borderTop: "1.5px solid #eab308",
+                    paddingTop: "14px",
+                  }}
+                >
+                  <h3
+                    style={{
+                      margin: "0 0 10px",
+                      fontSize: "1rem",
+                      color: "#ffffff",
+                    }}
+                  >
+                    YouTube Recommendations
+                  </h3>
+
+                  {ytLoading ? (
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "13.5px",
+                        color: "#ffffff",
+                      }}
+                    >
+                      Fetching YouTube videos...
+                    </p>
+                  ) : (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "10px",
+                      }}
+                    >
+                      {ytVideos.map((vid) => (
+                        <a
+                          key={vid.id}
+                          href={vid.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "12px",
+                            padding: "10px 12px",
+                            borderRadius: "10px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#ffffff",
+                            textDecoration: "none",
+                          }}
+                        >
+                          {vid.thumbnail && (
+                            <img
+                              src={vid.thumbnail}
+                              alt={vid.title}
+                              style={{
+                                width: "96px",
+                                height: "54px",
+                                objectFit: "cover",
+                                borderRadius: "6px",
+                                border: "1px solid #eab308",
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontWeight: 700,
+                                fontSize: "13.5px",
+                                color: "#ffffff",
+                              }}
+                            >
+                              {vid.title}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: "12px",
+                                color: "#ffffff",
+                                opacity: 0.8,
+                                marginTop: "3px",
+                              }}
+                            >
+                              {vid.channelTitle} • Watch on YouTube
+                            </div>
+                          </div>
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {/* Courses Catalog */}
+            {courses.length > 0 && (
+              <section
+                style={{
+                  background: "rgba(9, 9, 11, 0.88)",
+                  color: "#ffffff",
+                  border: "1.5px solid #eab308",
+                  borderRadius: "14px",
+                  padding: "18px",
+                  marginBottom: "18px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    marginBottom: "12px",
+                  }}
+                >
+                  <h2
+                    style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}
+                  >
+                    Available Courses
+                  </h2>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                    }}
+                  >
+                    <ExploreButton
+                      label="Explore"
+                      onClick={() => handleExploreSection("catalog")}
+                    />
+                    <span
+                      style={{
+                        fontSize: "12.5px",
+                        fontWeight: 600,
+                        padding: "4px 10px",
+                        borderRadius: "999px",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                        border: "1.5px solid #eab308",
+                      }}
+                    >
+                      {filteredCourses.length} / {courses.length}
+                    </span>
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  value={courseSearch}
+                  onChange={(e) => setCourseSearch(e.target.value)}
+                  placeholder="Search courses (e.g., python, neural, sql)..."
+                  style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "10px 12px",
+                    fontSize: "14.5px",
+                    marginBottom: "14px",
+                    borderRadius: "10px",
+                    border: "1.5px solid #eab308",
+                    background: "rgba(9, 9, 11, 0.88)",
+                    color: "#ffffff",
+                  }}
+                />
+
+                {filteredCourses.length > 0 ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "10px",
+                      maxHeight: "368px",
+                      overflowY: "auto",
+                      paddingRight: "4px",
+                    }}
+                  >
+                    {filteredCourses.map((c, idx) => (
+                      <button
+                        key={c.id || idx}
+                        type="button"
+                        onClick={() => handleCourseClick(c)}
+                        style={{
+                          width: "100%",
+                          textAlign: "left",
+                          padding: "12px 14px",
+                          borderRadius: "10px",
+                          border: "1.5px solid #eab308",
+                          background: "rgba(9, 9, 11, 0.88)",
+                          cursor: "pointer",
+                          color: "#ffffff",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontWeight: 700,
+                            fontSize: "14.5px",
+                            color: "#ffffff",
+                          }}
+                        >
+                          {c.course_name ||
+                            c.title ||
+                            c.name ||
+                            `Course ${idx + 1}`}
+                        </div>
+                        {c.description && (
+                          <p
+                            style={{
+                              margin: "4px 0 0",
+                              fontSize: "13.5px",
+                              color: "#ffffff",
+                              lineHeight: 1.45,
+                            }}
+                          >
+                            {c.description}
+                          </p>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p
+                    style={{
+                      margin: 0,
+                      color: "#ffffff",
+                      fontSize: "14px",
+                    }}
+                  >
+                    No courses match "{courseSearch}".
+                  </p>
+                )}
+              </section>
+            )}
+
+            {/* Course Spotlight Slideshow Section in the Lower Area */}
+            {courses.length > 0 && activeSlideCourse && (
+              <section
+                style={{
+                  background: "rgba(9, 9, 11, 0.88)",
+                  color: "#ffffff",
+                  border: "1.5px solid #eab308",
+                  borderRadius: "14px",
+                  padding: "18px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    marginBottom: "12px",
+                  }}
+                >
+                  <h2
+                    style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}
+                  >
+                    Course Spotlight Slideshow
+                  </h2>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                    }}
+                  >
+                    <ExploreButton
+                      label="Explore"
+                      onClick={() => handleExploreSection("slideshow")}
+                    />
+                    <span
+                      style={{
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        padding: "4px 10px",
+                        borderRadius: "999px",
+                        border: "1.5px solid #eab308",
+                        color: "#ffffff",
+                      }}
+                    >
+                      {(slideIndex % courses.length) + 1} / {courses.length}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  onClick={() => handleCourseClick(activeSlideCourse)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleCourseClick(activeSlideCourse);
+                    }
+                  }}
+                  style={{ cursor: "pointer" }}
+                >
+                  <CourseArtwork
+                    courseName={activeSlideName}
+                    category={activeSlideCourse.category}
+                    level={activeSlideCourse.difficulty_level}
+                  />
+
+                  {activeSlideCourse.description && (
+                    <p
+                      style={{
+                        margin: "12px 0 0",
+                        fontSize: "13.5px",
+                        lineHeight: 1.5,
+                        color: "#ffffff",
+                      }}
+                    >
+                      {activeSlideCourse.description}
+                    </p>
+                  )}
+                </div>
+
+                {/* Slideshow Controls */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    marginTop: "14px",
+                  }}
+                >
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={handlePrevSlide}
+                      style={{
+                        padding: "7px 12px",
+                        fontSize: "12.5px",
+                        fontWeight: 600,
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextSlide}
+                      style={{
+                        padding: "7px 12px",
+                        fontSize: "12.5px",
+                        fontWeight: 600,
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Next
+                    </button>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={() => setAutoPlaySlides((prev) => !prev)}
+                      style={{
+                        padding: "7px 12px",
+                        fontSize: "12.5px",
+                        fontWeight: 600,
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: autoPlaySlides
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {autoPlaySlides ? "Pause" : "Auto Play"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExploreSection("slideshow")}
+                      style={{
+                        padding: "7px 12px",
+                        fontSize: "12.5px",
+                        fontWeight: 700,
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        color: "#eab308",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Explore
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Course Jump Strip */}
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "6px",
+                    overflowX: "auto",
+                    marginTop: "12px",
+                    paddingBottom: "4px",
+                  }}
+                >
+                  {courses.map((c, i) => {
+                    const label =
+                      c.course_name || c.title || c.name || `#${i + 1}`;
+                    const isActive = i === slideIndex % courses.length;
+                    return (
+                      <button
+                        key={c.id || i}
+                        type="button"
+                        onClick={() => setSlideIndex(i)}
+                        style={{
+                          padding: "5px 10px",
+                          fontSize: "11.5px",
+                          fontWeight: isActive ? 700 : 500,
+                          borderRadius: "999px",
+                          border: "1.5px solid #eab308",
+                          background: isActive
+                            ? "#eab308"
+                            : "rgba(9, 9, 11, 0.88)",
+                          color: "#ffffff",
+                          whiteSpace: "nowrap",
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {i + 1}. {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </>
+        ) : (
+          /* Dedicated Explore Tab View */
           <section
             style={{
-              background: "rgba(9, 9, 11, 0.88)",
+              background: "rgba(9, 9, 11, 0.9)",
               color: "#ffffff",
               border: "1.5px solid #eab308",
               borderRadius: "14px",
               padding: "18px",
-              marginBottom: "20px",
             }}
           >
             <div
@@ -1486,124 +2377,36 @@ export default function App() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                gap: "10px",
-                paddingBottom: "10px",
-                marginBottom: "12px",
-                borderBottom: "1.5px solid #eab308",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: "#ffffff",
-                }}
-              >
-                Recommended Learning Path
-              </span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                style={{
-                  padding: "6px 12px",
-                  fontSize: "12.5px",
-                  fontWeight: 600,
-                  borderRadius: "8px",
-                  border: "1.5px solid #eab308",
-                  background: copied ? "#eab308" : "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  cursor: "pointer",
-                }}
-              >
-                {copied ? "Copied!" : "Copy"}
-              </button>
-            </div>
-            <div
-              style={{
-                fontSize: "14.5px",
-                lineHeight: 1.65,
-                overflowX: "auto",
-                color: "#ffffff",
-              }}
-            >
-              <ReactMarkdown>{recommendation}</ReactMarkdown>
-            </div>
-          </section>
-        )}
-
-        {/* Selected Course Detail + YouTube Recommendations */}
-        {selectedCourse && (
-          <section
-            style={{
-              background: "rgba(9, 9, 11, 0.88)",
-              color: "#ffffff",
-              border: "1.5px solid #eab308",
-              borderRadius: "14px",
-              padding: "18px",
-              marginBottom: "20px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                justifyContent: "space-between",
-                gap: "10px",
+                gap: "8px",
                 paddingBottom: "12px",
                 marginBottom: "14px",
                 borderBottom: "1.5px solid #eab308",
               }}
             >
               <div>
-                <h2
-                  style={{
-                    margin: 0,
-                    fontSize: "1.2rem",
-                    color: "#ffffff",
-                  }}
-                >
-                  {selectedCourse.displayName}
-                </h2>
                 <div
                   style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "8px",
-                    marginTop: "8px",
+                    fontSize: "11.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
                   }}
                 >
-                  <span
-                    style={{
-                      fontSize: "12px",
-                      padding: "3px 10px",
-                      borderRadius: "999px",
-                      border: "1.5px solid #eab308",
-                      color: "#ffffff",
-                    }}
-                  >
-                    {selectedCourse.displayCategory}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: "12px",
-                      padding: "3px 10px",
-                      borderRadius: "999px",
-                      border: "1.5px solid #eab308",
-                      color: "#ffffff",
-                    }}
-                  >
-                    {selectedCourse.displayLevel}
-                  </span>
+                  EXPLORE TAB • {sectionLabels[exploreSource] || "DEEP-DIVE"}
                 </div>
+                <h2 style={{ margin: "3px 0 0", fontSize: "1.2rem" }}>
+                  {selectedCourse?.displayName ||
+                    sectionLabels[exploreSource] ||
+                    "Precise Details"}
+                </h2>
               </div>
 
               <button
                 type="button"
-                onClick={() => setSelectedCourse(null)}
+                onClick={() => setActiveTab("home")}
                 style={{
-                  padding: "6px 12px",
+                  padding: "7px 12px",
                   fontSize: "12.5px",
-                  fontWeight: 600,
+                  fontWeight: 700,
                   borderRadius: "8px",
                   border: "1.5px solid #eab308",
                   background: "rgba(9, 9, 11, 0.88)",
@@ -1611,9 +2414,52 @@ export default function App() {
                   cursor: "pointer",
                 }}
               >
-                Close
+                ← Back to Home
               </button>
             </div>
+
+            {/* Switch Source Directly Inside Explore Tab */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "8px",
+                marginBottom: "14px",
+              }}
+            >
+              {Object.entries(sectionLabels).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleExploreSection(key)}
+                  style={{
+                    padding: "6px 11px",
+                    fontSize: "12px",
+                    fontWeight: exploreSource === key ? 700 : 500,
+                    borderRadius: "999px",
+                    border: "1.5px solid #eab308",
+                    background:
+                      exploreSource === key
+                        ? "#eab308"
+                        : "rgba(9, 9, 11, 0.88)",
+                    color: "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {selectedCourse && (
+              <div style={{ marginBottom: "14px" }}>
+                <CourseArtwork
+                  courseName={selectedCourse.displayName}
+                  category={selectedCourse.displayCategory}
+                  level={selectedCourse.displayLevel}
+                />
+              </div>
+            )}
 
             <div
               style={{
@@ -1623,35 +2469,39 @@ export default function App() {
                 marginBottom: "18px",
               }}
             >
-              {overviewLoading && (
-                <p style={{ margin: "0 0 8px", fontSize: "12.5px", opacity: 0.8 }}>
-                  Loading detailed AI overview...
+              {exploreLoading && (
+                <p
+                  style={{
+                    margin: "0 0 8px",
+                    fontSize: "12.5px",
+                    color: "#eab308",
+                  }}
+                >
+                  Generating precise breakdown...
                 </p>
               )}
-              <ReactMarkdown>{courseOverview}</ReactMarkdown>
+              <ReactMarkdown>
+                {exploreDetail ||
+                  "Select any section's Explore button to view precise details here."}
+              </ReactMarkdown>
             </div>
 
-            <div
-              style={{
-                borderTop: "1.5px solid #eab308",
-                paddingTop: "14px",
-              }}
-            >
-              <h3
+            {ytVideos.length > 0 && (
+              <div
                 style={{
-                  margin: "0 0 10px",
-                  fontSize: "1rem",
-                  color: "#ffffff",
+                  borderTop: "1.5px solid #eab308",
+                  paddingTop: "14px",
                 }}
               >
-                YouTube Recommendations
-              </h3>
-
-              {ytLoading ? (
-                <p style={{ margin: 0, fontSize: "13.5px", color: "#ffffff" }}>
-                  Fetching YouTube videos...
-                </p>
-              ) : (
+                <h3
+                  style={{
+                    margin: "0 0 10px",
+                    fontSize: "1rem",
+                    color: "#ffffff",
+                  }}
+                >
+                  Recommended Video Resources
+                </h3>
                 <div
                   style={{
                     display: "flex",
@@ -1677,20 +2527,6 @@ export default function App() {
                         textDecoration: "none",
                       }}
                     >
-                      {vid.thumbnail && (
-                        <img
-                          src={vid.thumbnail}
-                          alt={vid.title}
-                          style={{
-                            width: "96px",
-                            height: "54px",
-                            objectFit: "cover",
-                            borderRadius: "6px",
-                            border: "1px solid #eab308",
-                            flexShrink: 0,
-                          }}
-                        />
-                      )}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div
                           style={{
@@ -1709,326 +2545,14 @@ export default function App() {
                             marginTop: "3px",
                           }}
                         >
-                          {vid.channelTitle} • Watch on YouTube
+                          {vid.channelTitle} • Open on YouTube
                         </div>
                       </div>
                     </a>
                   ))}
                 </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* Courses Catalog */}
-        {courses.length > 0 && (
-          <section
-            style={{
-              background: "rgba(9, 9, 11, 0.88)",
-              color: "#ffffff",
-              border: "1.5px solid #eab308",
-              borderRadius: "14px",
-              padding: "18px",
-              marginBottom: "18px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-                marginBottom: "12px",
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}>
-                Available Courses
-              </h2>
-              <span
-                style={{
-                  fontSize: "12.5px",
-                  fontWeight: 600,
-                  padding: "4px 10px",
-                  borderRadius: "999px",
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  border: "1.5px solid #eab308",
-                }}
-              >
-                {filteredCourses.length} / {courses.length}
-              </span>
-            </div>
-
-            <input
-              type="text"
-              value={courseSearch}
-              onChange={(e) => setCourseSearch(e.target.value)}
-              placeholder="Search courses (e.g., python, neural, sql)..."
-              style={{
-                width: "100%",
-                boxSizing: "border-box",
-                padding: "10px 12px",
-                fontSize: "14.5px",
-                marginBottom: "14px",
-                borderRadius: "10px",
-                border: "1.5px solid #eab308",
-                background: "rgba(9, 9, 11, 0.88)",
-                color: "#ffffff",
-              }}
-            />
-
-            {filteredCourses.length > 0 ? (
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                  maxHeight: "368px",
-                  overflowY: "auto",
-                  paddingRight: "4px",
-                }}
-              >
-                {filteredCourses.map((c, idx) => (
-                  <button
-                    key={c.id || idx}
-                    type="button"
-                    onClick={() => handleCourseClick(c)}
-                    style={{
-                      width: "100%",
-                      textAlign: "left",
-                      padding: "12px 14px",
-                      borderRadius: "10px",
-                      border: "1.5px solid #eab308",
-                      background: "rgba(9, 9, 11, 0.88)",
-                      cursor: "pointer",
-                      color: "#ffffff",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        fontSize: "14.5px",
-                        color: "#ffffff",
-                      }}
-                    >
-                      {c.course_name || c.title || c.name || `Course ${idx + 1}`}
-                    </div>
-                    {c.description && (
-                      <p
-                        style={{
-                          margin: "4px 0 0",
-                          fontSize: "13.5px",
-                          color: "#ffffff",
-                          lineHeight: 1.45,
-                        }}
-                      >
-                        {c.description}
-                      </p>
-                    )}
-                  </button>
-                ))}
               </div>
-            ) : (
-              <p
-                style={{
-                  margin: 0,
-                  color: "#ffffff",
-                  fontSize: "14px",
-                }}
-              >
-                No courses match "{courseSearch}".
-              </p>
             )}
-          </section>
-        )}
-
-        {/* Course Spotlight Slideshow Section in the Lower Area */}
-        {courses.length > 0 && activeSlideCourse && (
-          <section
-            style={{
-              background: "rgba(9, 9, 11, 0.88)",
-              color: "#ffffff",
-              border: "1.5px solid #eab308",
-              borderRadius: "14px",
-              padding: "18px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-                marginBottom: "12px",
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}>
-                Course Spotlight Slideshow
-              </h2>
-              <span
-                style={{
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  padding: "4px 10px",
-                  borderRadius: "999px",
-                  border: "1.5px solid #eab308",
-                  color: "#ffffff",
-                }}
-              >
-                {(slideIndex % courses.length) + 1} / {courses.length}
-              </span>
-            </div>
-
-            <div
-              onClick={() => handleCourseClick(activeSlideCourse)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleCourseClick(activeSlideCourse);
-                }
-              }}
-              style={{ cursor: "pointer" }}
-            >
-              <CourseArtwork
-                courseName={activeSlideName}
-                category={activeSlideCourse.category}
-                level={activeSlideCourse.difficulty_level}
-              />
-
-              {activeSlideCourse.description && (
-                <p
-                  style={{
-                    margin: "12px 0 0",
-                    fontSize: "13.5px",
-                    lineHeight: 1.5,
-                    color: "#ffffff",
-                  }}
-                >
-                  {activeSlideCourse.description}
-                </p>
-              )}
-            </div>
-
-            {/* Slideshow Controls */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-                marginTop: "14px",
-              }}
-            >
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button
-                  type="button"
-                  onClick={handlePrevSlide}
-                  style={{
-                    padding: "7px 12px",
-                    fontSize: "12.5px",
-                    fontWeight: 600,
-                    borderRadius: "8px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.88)",
-                    color: "#ffffff",
-                    cursor: "pointer",
-                  }}
-                >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextSlide}
-                  style={{
-                    padding: "7px 12px",
-                    fontSize: "12.5px",
-                    fontWeight: 600,
-                    borderRadius: "8px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.88)",
-                    color: "#ffffff",
-                    cursor: "pointer",
-                  }}
-                >
-                  Next
-                </button>
-              </div>
-
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button
-                  type="button"
-                  onClick={() => setAutoPlaySlides((prev) => !prev)}
-                  style={{
-                    padding: "7px 12px",
-                    fontSize: "12.5px",
-                    fontWeight: 600,
-                    borderRadius: "8px",
-                    border: "1.5px solid #eab308",
-                    background: autoPlaySlides ? "#eab308" : "rgba(9, 9, 11, 0.88)",
-                    color: "#ffffff",
-                    cursor: "pointer",
-                  }}
-                >
-                  {autoPlaySlides ? "Pause" : "Auto Play"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCourseClick(activeSlideCourse)}
-                  style={{
-                    padding: "7px 12px",
-                    fontSize: "12.5px",
-                    fontWeight: 700,
-                    borderRadius: "8px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.88)",
-                    color: "#eab308",
-                    cursor: "pointer",
-                  }}
-                >
-                  Explore
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Course Jump Strip */}
-            <div
-              style={{
-                display: "flex",
-                gap: "6px",
-                overflowX: "auto",
-                marginTop: "12px",
-                paddingBottom: "4px",
-              }}
-            >
-              {courses.map((c, i) => {
-                const label = c.course_name || c.title || c.name || `#${i + 1}`;
-                const isActive = i === slideIndex % courses.length;
-                return (
-                  <button
-                    key={c.id || i}
-                    type="button"
-                    onClick={() => setSlideIndex(i)}
-                    style={{
-                      padding: "5px 10px",
-                      fontSize: "11.5px",
-                      fontWeight: isActive ? 700 : 500,
-                      borderRadius: "999px",
-                      border: "1.5px solid #eab308",
-                      background: isActive ? "#eab308" : "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                      whiteSpace: "nowrap",
-                      cursor: "pointer",
-                      flexShrink: 0,
-                    }}
-                  >
-                    {i + 1}. {label}
-                  </button>
-                );
-              })}
-            </div>
           </section>
         )}
       </div>
