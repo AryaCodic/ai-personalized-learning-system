@@ -1224,6 +1224,9 @@ export default function App() {
                   display: "flex",
                   flexDirection: "column",
                   gap: "10px",
+                  maxHeight: "368px",
+                  overflowY: "auto",
+                  paddingRight: "4px",
                 }}
               >
                 {filteredCourses.map((c, idx) => (
@@ -1240,6 +1243,7 @@ export default function App() {
                       background: "#09090b",
                       cursor: "pointer",
                       color: "#ffffff",
+                      flexShrink: 0,
                     }}
                   >
                     <div
