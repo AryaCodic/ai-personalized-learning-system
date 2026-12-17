@@ -43,6 +43,22 @@ export default function App() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
+  // Top-left three-dot menu & auth modal state
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState(null); // "login" | "signin" | null
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("corsai_user");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [authMessage, setAuthMessage] = useState("");
+
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/courses`)
       .then((res) => (res.ok ? res.json() : []))
@@ -51,6 +67,64 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
+
+  const openAuthModal = (mode) => {
+    setAuthModalMode(mode);
+    setMenuOpen(false);
+    setError("");
+  };
+
+  const handleAuthSubmit = (e) => {
+    e.preventDefault();
+    const cleanEmail = authEmail.trim();
+    if (!cleanEmail || !authPassword.trim()) {
+      setError("Please enter both email and password.");
+      return;
+    }
+    if (authModalMode === "signin" && !authName.trim()) {
+      setError("Please enter your name to sign in.");
+      return;
+    }
+
+    const userData = {
+      name:
+        authModalMode === "signin"
+          ? authName.trim()
+          : cleanEmail.split("@")[0] || "Learner",
+      email: cleanEmail,
+    };
+
+    setCurrentUser(userData);
+    try {
+      localStorage.setItem("corsai_user", JSON.stringify(userData));
+    } catch {
+      // Ignore storage restrictions
+    }
+
+    setAuthMessage(
+      authModalMode === "signin"
+        ? `Signed in as ${userData.name}.`
+        : `Logged in as ${userData.name}.`
+    );
+    setAuthModalMode(null);
+    setAuthName("");
+    setAuthEmail("");
+    setAuthPassword("");
+    setError("");
+    setTimeout(() => setAuthMessage(""), 3000);
+  };
+
+  const handleSignOut = () => {
+    setCurrentUser(null);
+    setMenuOpen(false);
+    try {
+      localStorage.removeItem("corsai_user");
+    } catch {
+      // Ignore storage restrictions
+    }
+    setAuthMessage("Signed out.");
+    setTimeout(() => setAuthMessage(""), 2500);
+  };
 
   const fetchRecommendation = async (goalText) => {
     const cleanGoal = goalText.trim();
@@ -216,7 +290,7 @@ export default function App() {
         color: "#ffffff",
         fontFamily:
           "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-        padding: "20px 14px 48px",
+        padding: "16px 14px 48px",
       }}
     >
       <style>{`
@@ -249,11 +323,274 @@ export default function App() {
         }
       `}</style>
 
-      <div style={{ maxWidth: "780px", margin: "0 auto" }}>
+      <div style={{ maxWidth: "780px", margin: "0 auto", position: "relative" }}>
+        {/* Top Bar with Three-Dot Settings Button on Top-Left */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            minHeight: "38px",
+            marginBottom: "4px",
+            position: "relative",
+          }}
+        >
+          <div style={{ position: "relative" }}>
+            <button
+              type="button"
+              aria-label="Settings menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+              style={{
+                width: "38px",
+                height: "38px",
+                borderRadius: "10px",
+                border: "1.5px solid #eab308",
+                background: "#09090b",
+                color: "#ffffff",
+                fontSize: "20px",
+                lineHeight: 1,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+              }}
+            >
+              ⋮
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                style={{
+                  position: "absolute",
+                  top: "44px",
+                  left: 0,
+                  minWidth: "175px",
+                  background: "#09090b",
+                  border: "1.5px solid #eab308",
+                  borderRadius: "12px",
+                  padding: "6px",
+                  zIndex: 30,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "4px",
+                }}
+              >
+                <div
+                  style={{
+                    padding: "6px 10px",
+                    fontSize: "11.5px",
+                    color: "#eab308",
+                    fontWeight: 700,
+                    borderBottom: "1px solid #eab308",
+                  }}
+                >
+                  Settings
+                </div>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => openAuthModal("login")}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "9px 10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "#09090b",
+                    color: "#ffffff",
+                    fontSize: "13.5px",
+                    fontWeight: 500,
+                    cursor: "pointer",
+                  }}
+                >
+                  Log in
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => openAuthModal("signin")}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "9px 10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "#09090b",
+                    color: "#ffffff",
+                    fontSize: "13.5px",
+                    fontWeight: 500,
+                    cursor: "pointer",
+                  }}
+                >
+                  Sign in
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleSignOut}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "9px 10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "#09090b",
+                    color: "#ffffff",
+                    fontSize: "13.5px",
+                    fontWeight: 500,
+                    cursor: "pointer",
+                  }}
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div style={{ fontSize: "12px", color: "#ffffff", opacity: 0.85 }}>
+            {currentUser ? `Account: ${currentUser.name}` : "Guest"}
+          </div>
+        </div>
+
+        {authMessage && (
+          <div
+            style={{
+              marginBottom: "10px",
+              padding: "8px 12px",
+              borderRadius: "10px",
+              border: "1.5px solid #eab308",
+              background: "#09090b",
+              color: "#ffffff",
+              fontSize: "12.5px",
+              textAlign: "center",
+            }}
+          >
+            {authMessage}
+          </div>
+        )}
+
+        {/* Log in / Sign in Modal */}
+        {authModalMode && (
+          <section
+            style={{
+              background: "#09090b",
+              color: "#ffffff",
+              border: "1.5px solid #eab308",
+              borderRadius: "14px",
+              padding: "18px",
+              marginBottom: "18px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: "12px",
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#ffffff" }}>
+                {authModalMode === "signin" ? "Sign in" : "Log in"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAuthModalMode(null)}
+                style={{
+                  padding: "5px 10px",
+                  borderRadius: "8px",
+                  border: "1.5px solid #eab308",
+                  background: "#09090b",
+                  color: "#ffffff",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                Close
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleAuthSubmit}
+              style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+            >
+              {authModalMode === "signin" && (
+                <input
+                  type="text"
+                  value={authName}
+                  onChange={(e) => setAuthName(e.target.value)}
+                  placeholder="Your name"
+                  style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "10px 12px",
+                    fontSize: "14px",
+                    borderRadius: "10px",
+                    border: "1.5px solid #eab308",
+                    background: "#09090b",
+                    color: "#ffffff",
+                  }}
+                />
+              )}
+              <input
+                type="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="Email address"
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: "10px 12px",
+                  fontSize: "14px",
+                  borderRadius: "10px",
+                  border: "1.5px solid #eab308",
+                  background: "#09090b",
+                  color: "#ffffff",
+                }}
+              />
+              <input
+                type="password"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="Password"
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: "10px 12px",
+                  fontSize: "14px",
+                  borderRadius: "10px",
+                  border: "1.5px solid #eab308",
+                  background: "#09090b",
+                  color: "#ffffff",
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  padding: "10px 14px",
+                  fontSize: "14px",
+                  fontWeight: 700,
+                  borderRadius: "10px",
+                  border: "1.5px solid #eab308",
+                  background: "#eab308",
+                  color: "#ffffff",
+                  cursor: "pointer",
+                }}
+              >
+                {authModalMode === "signin" ? "Continue with Sign in" : "Continue with Log in"}
+              </button>
+            </form>
+          </section>
+        )}
+
         {/* Header */}
         <header
           style={{
-            padding: "8px 0 20px",
+            padding: "4px 0 20px",
             textAlign: "center",
           }}
         >
