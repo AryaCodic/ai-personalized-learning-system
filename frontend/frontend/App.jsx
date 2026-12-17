@@ -21,6 +21,51 @@ function getCourseTitle(course, idx = 0) {
   );
 }
 
+function getBeginTabQueryParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("begin") === "1" || params.get("subject")) {
+      return {
+        isBeginPage: true,
+        subject: params.get("subject") || "Selected Subject",
+        category: params.get("category") || "General",
+        level: params.get("level") || "All Levels",
+      };
+    }
+  } catch {
+    // Ignore URL parse errors
+  }
+  return {
+    isBeginPage: false,
+    subject: "",
+    category: "General",
+    level: "All Levels",
+  };
+}
+
+function openSubjectInNewBrowserTab(courseOrTitle, category = "General", level = "All Levels") {
+  const title =
+    typeof courseOrTitle === "string"
+      ? courseOrTitle
+      : getCourseTitle(courseOrTitle);
+  const cat =
+    typeof courseOrTitle === "object" && courseOrTitle?.category
+      ? courseOrTitle.category
+      : category;
+  const lvl =
+    typeof courseOrTitle === "object" && courseOrTitle?.difficulty_level
+      ? courseOrTitle.difficulty_level
+      : level;
+
+  const url = new URL(window.location.href);
+  url.searchParams.set("begin", "1");
+  url.searchParams.set("subject", title);
+  url.searchParams.set("category", cat || "General");
+  url.searchParams.set("level", lvl || "All Levels");
+
+  window.open(url.toString(), "_blank", "noopener,noreferrer");
+}
+
 function getCourseVisualTheme(category = "", courseName = "") {
   const text = `${category} ${courseName}`.toLowerCase();
 
@@ -239,6 +284,31 @@ function ExploreButton({ label = "Explore", onClick, compact = false }) {
   );
 }
 
+function LetsBeginButton({ onClick, compact = false }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      style={{
+        padding: compact ? "4px 9px" : "7px 14px",
+        fontSize: compact ? "11.5px" : "13px",
+        fontWeight: 800,
+        borderRadius: "8px",
+        border: "1.5px solid #eab308",
+        background: "#eab308",
+        color: "#09090b",
+        cursor: "pointer",
+        flexShrink: 0,
+      }}
+    >
+      Let&apos;s Begin ↗
+    </button>
+  );
+}
+
 function CorSathiEmblem({ imageFailed, onImageError }) {
   if (!imageFailed) {
     return (
@@ -408,7 +478,9 @@ function buildYouTubeSearchLinks(courseName, category) {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("home"); // "home" | "explore" | "begin"
+  const beginParams = useMemo(() => getBeginTabQueryParams(), []);
+
+  const [activeTab, setActiveTab] = useState("home"); // "home" | "explore"
   const [exploreSource, setExploreSource] = useState("subject"); // "subject" | "goal" | "recommendation" | "catalog" | "slideshow"
 
   const [userGoal, setUserGoal] = useState("");
@@ -837,10 +909,6 @@ export default function App() {
     await populateCourseDetails(course, true);
   };
 
-  const handleOpenBeginTab = () => {
-    setActiveTab("begin");
-  };
-
   const handleExploreSection = async (sectionKey) => {
     setExploreSource(sectionKey);
     setActiveTab("explore");
@@ -1077,166 +1145,16 @@ export default function App() {
       `}</style>
 
       <div style={{ maxWidth: "780px", margin: "0 auto", position: "relative" }}>
-        {/* Top Bar with Three-Dot Settings Button on Top-Left */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            minHeight: "38px",
-            marginBottom: "4px",
-            position: "relative",
-          }}
-        >
-          <div style={{ position: "relative" }}>
-            <button
-              type="button"
-              aria-label="Settings menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
-              style={{
-                width: "38px",
-                height: "38px",
-                borderRadius: "10px",
-                border: "1.5px solid #eab308",
-                background: "rgba(9, 9, 11, 0.88)",
-                color: "#ffffff",
-                fontSize: "20px",
-                lineHeight: 1,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-              }}
-            >
-              ⋮
-            </button>
-
-            {menuOpen && (
-              <div
-                role="menu"
-                style={{
-                  position: "absolute",
-                  top: "44px",
-                  left: 0,
-                  minWidth: "175px",
-                  background: "rgba(9, 9, 11, 0.96)",
-                  border: "1.5px solid #eab308",
-                  borderRadius: "12px",
-                  padding: "6px",
-                  zIndex: 30,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "4px",
-                }}
-              >
-                <div
-                  style={{
-                    padding: "6px 10px",
-                    fontSize: "11.5px",
-                    color: "#eab308",
-                    fontWeight: 700,
-                    borderBottom: "1px solid #eab308",
-                  }}
-                >
-                  Settings
-                </div>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openAuthModal("login")}
-                  style={{
-                    width: "100%",
-                    textAlign: "left",
-                    padding: "9px 10px",
-                    borderRadius: "8px",
-                    border: "none",
-                    background: "transparent",
-                    color: "#ffffff",
-                    fontSize: "13.5px",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  Log in
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openAuthModal("signin")}
-                  style={{
-                    width: "100%",
-                    textAlign: "left",
-                    padding: "9px 10px",
-                    borderRadius: "8px",
-                    border: "none",
-                    background: "transparent",
-                    color: "#ffffff",
-                    fontSize: "13.5px",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  Sign in
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleSignOut}
-                  style={{
-                    width: "100%",
-                    textAlign: "left",
-                    padding: "9px 10px",
-                    borderRadius: "8px",
-                    border: "none",
-                    background: "transparent",
-                    color: "#ffffff",
-                    fontSize: "13.5px",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  Sign out
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div style={{ fontSize: "12px", color: "#ffffff", opacity: 0.85 }}>
-            {currentUser ? `Account: ${currentUser.name}` : "Guest"}
-          </div>
-        </div>
-
-        {authMessage && (
-          <div
-            style={{
-              marginBottom: "10px",
-              padding: "8px 12px",
-              borderRadius: "10px",
-              border: "1.5px solid #eab308",
-              background: "rgba(9, 9, 11, 0.88)",
-              color: "#ffffff",
-              fontSize: "12.5px",
-              textAlign: "center",
-            }}
-          >
-            {authMessage}
-          </div>
-        )}
-
-        {/* Log in / Sign in Modal */}
-        {authModalMode && (
+        {beginParams.isBeginPage ? (
+          /* Dedicated Browser Tab Page Opened When "Let's Begin" Is Tapped */
           <section
             style={{
-              background: "rgba(9, 9, 11, 0.88)",
+              background: "rgba(9, 9, 11, 0.92)",
               color: "#ffffff",
               border: "1.5px solid #eab308",
               borderRadius: "14px",
-              padding: "18px",
-              marginBottom: "18px",
+              padding: "20px",
+              marginTop: "12px",
             }}
           >
             <div
@@ -1244,803 +1162,331 @@ export default function App() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                marginBottom: "12px",
+                gap: "10px",
+                paddingBottom: "12px",
+                marginBottom: "16px",
+                borderBottom: "1.5px solid #eab308",
               }}
             >
-              <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#ffffff" }}>
-                {authModalMode === "signin" ? "Sign in" : "Log in"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setAuthModalMode(null)}
+              <div>
+                <div
+                  style={{
+                    fontSize: "11.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    letterSpacing: "0.04em",
+                  }}
+                >
+                  NEW BROWSER TAB • LET&apos;S BEGIN
+                </div>
+                <h1 style={{ margin: "4px 0 0", fontSize: "1.35rem" }}>
+                  {beginParams.subject}
+                </h1>
+              </div>
+
+              <a
+                href={window.location.pathname}
                 style={{
-                  padding: "5px 10px",
+                  padding: "7px 12px",
+                  fontSize: "12.5px",
+                  fontWeight: 700,
                   borderRadius: "8px",
                   border: "1.5px solid #eab308",
                   background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
-                  fontSize: "12px",
-                  cursor: "pointer",
+                  textDecoration: "none",
                 }}
               >
-                Close
-              </button>
+                Home Page
+              </a>
             </div>
 
-            <form
-              onSubmit={handleAuthSubmit}
-              style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+            <div style={{ marginBottom: "16px" }}>
+              <CourseArtwork
+                courseName={beginParams.subject}
+                category={beginParams.category}
+                level={beginParams.level}
+              />
+            </div>
+
+            <div
+              style={{
+                padding: "14px",
+                borderRadius: "10px",
+                border: "1.5px dashed #eab308",
+                background: "rgba(9, 9, 11, 0.78)",
+                fontSize: "14px",
+                lineHeight: 1.6,
+              }}
             >
-              {authModalMode === "signin" && (
-                <input
-                  type="text"
-                  value={authName}
-                  onChange={(e) => setAuthName(e.target.value)}
-                  placeholder="Your name"
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    padding: "10px 12px",
-                    fontSize: "14px",
-                    borderRadius: "10px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.88)",
-                    color: "#ffffff",
-                  }}
-                />
-              )}
-              <input
-                type="email"
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="Email address"
+              <div
                 style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "10px 12px",
-                  fontSize: "14px",
-                  borderRadius: "10px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                }}
-              />
-              <input
-                type="password"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                placeholder="Password"
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "10px 12px",
-                  fontSize: "14px",
-                  borderRadius: "10px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                }}
-              />
-              <button
-                type="submit"
-                style={{
-                  padding: "10px 14px",
-                  fontSize: "14px",
                   fontWeight: 700,
-                  borderRadius: "10px",
-                  border: "1.5px solid #eab308",
-                  background: "#eab308",
-                  color: "#ffffff",
-                  cursor: "pointer",
+                  color: "#eab308",
+                  marginBottom: "6px",
                 }}
               >
-                {authModalMode === "signin"
-                  ? "Continue with Sign in"
-                  : "Continue with Log in"}
-              </button>
-            </form>
-
-            {/* Social Login Divider & Buttons with Emblems */}
+                Subject Workspace Ready
+              </div>
+              <p style={{ margin: 0, opacity: 0.9 }}>
+                Opened in a separate browser tab for{" "}
+                <strong>{beginParams.subject}</strong>. Share what options and
+                content you want inside this tab whenever you&apos;re ready.
+              </p>
+            </div>
+          </section>
+        ) : (
+          <>
+            {/* Top Bar with Three-Dot Settings Button on Top-Left */}
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: "10px",
-                margin: "14px 0 12px",
-                fontSize: "12px",
-                color: "#ffffff",
-                opacity: 0.75,
+                justifyContent: "space-between",
+                minHeight: "38px",
+                marginBottom: "4px",
+                position: "relative",
               }}
             >
-              <div style={{ flex: 1, height: "1px", background: "#eab308" }} />
-              <span>OR</span>
-              <div style={{ flex: 1, height: "1px", background: "#eab308" }} />
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "9px",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  completeSocialLogin(
-                    "Google",
-                    "Google Learner",
-                    "learner@gmail.com"
-                  )
-                }
-                style={{
-                  width: "100%",
-                  padding: "10px 14px",
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  borderRadius: "10px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "10px",
-                  cursor: "pointer",
-                }}
-              >
-                <GoogleEmblem />
-                <span>Continue with Google</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  completeSocialLogin(
-                    "Facebook",
-                    "Facebook Learner",
-                    "learner@facebook.com"
-                  )
-                }
-                style={{
-                  width: "100%",
-                  padding: "10px 14px",
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  borderRadius: "10px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "10px",
-                  cursor: "pointer",
-                }}
-              >
-                <FacebookEmblem />
-                <span>Continue with Facebook</span>
-              </button>
-            </div>
-          </section>
-        )}
-
-        {/* Header */}
-        <header
-          style={{
-            padding: "4px 0 14px",
-            textAlign: "center",
-          }}
-        >
-          <CorSathiEmblem
-            imageFailed={logoImageFailed}
-            onImageError={() => setLogoImageFailed(true)}
-          />
-          <h1
-            className="shiny-logo"
-            style={{
-              margin: 0,
-              fontSize: "2.4rem",
-              fontWeight: 800,
-              lineHeight: 1.15,
-              letterSpacing: "0.02em",
-            }}
-          >
-            CorSathi
-          </h1>
-          <p
-            style={{
-              margin: "6px 0 0",
-              fontSize: "13.5px",
-              color: "#ffffff",
-              opacity: 0.85,
-              letterSpacing: "0.02em",
-            }}
-          >
-            Your AI based personal course guide
-          </p>
-
-          {/* Tab Switcher: Home vs Explore vs Let's Begin */}
-          <div
-            role="tablist"
-            style={{
-              display: "inline-flex",
-              gap: "6px",
-              marginTop: "14px",
-              padding: "4px",
-              borderRadius: "12px",
-              border: "1.5px solid #eab308",
-              background: "rgba(9, 9, 11, 0.9)",
-            }}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "home"}
-              onClick={() => setActiveTab("home")}
-              style={{
-                padding: "7px 14px",
-                fontSize: "13px",
-                fontWeight: 700,
-                borderRadius: "8px",
-                border: "none",
-                background: activeTab === "home" ? "#eab308" : "transparent",
-                color: "#ffffff",
-                cursor: "pointer",
-              }}
-            >
-              Home
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "explore"}
-              onClick={() => handleExploreSection(exploreSource)}
-              style={{
-                padding: "7px 14px",
-                fontSize: "13px",
-                fontWeight: 700,
-                borderRadius: "8px",
-                border: "none",
-                background: activeTab === "explore" ? "#eab308" : "transparent",
-                color: "#ffffff",
-                cursor: "pointer",
-              }}
-            >
-              Explore
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "begin"}
-              onClick={handleOpenBeginTab}
-              style={{
-                padding: "7px 14px",
-                fontSize: "13px",
-                fontWeight: 700,
-                borderRadius: "8px",
-                border: "none",
-                background: activeTab === "begin" ? "#eab308" : "transparent",
-                color: "#ffffff",
-                cursor: "pointer",
-              }}
-            >
-              Let&apos;s Begin
-            </button>
-          </div>
-        </header>
-
-        {activeTab === "home" ? (
-          <>
-            {/* Goal Input Card */}
-            <section
-              style={{
-                background: "rgba(9, 9, 11, 0.88)",
-                color: "#ffffff",
-                border: "1.5px solid #eab308",
-                borderRadius: "14px",
-                padding: "18px",
-                marginBottom: "18px",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "8px",
-                  marginBottom: "10px",
-                }}
-              >
-                <span
+              <div style={{ position: "relative" }}>
+                <button
+                  type="button"
+                  aria-label="Settings menu"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((prev) => !prev)}
                   style={{
-                    fontSize: "12.5px",
-                    fontWeight: 700,
-                    color: "#eab308",
-                  }}
-                >
-                  Learning Goal & Discovery
-                </span>
-                <ExploreButton
-                  label="Explore Goal"
-                  onClick={() => handleExploreSection("goal")}
-                />
-              </div>
-
-              <form onSubmit={handleRecommend}>
-                <div
-                  style={{
+                    width: "38px",
+                    height: "38px",
+                    borderRadius: "10px",
+                    border: "1.5px solid #eab308",
+                    background: "rgba(9, 9, 11, 0.88)",
+                    color: "#ffffff",
+                    fontSize: "20px",
+                    lineHeight: 1,
                     display: "flex",
-                    flexDirection: "column",
-                    gap: "10px",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
                   }}
                 >
+                  ⋮
+                </button>
+
+                {menuOpen && (
                   <div
+                    role="menu"
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      padding: "6px 8px 6px 14px",
-                      borderRadius: "10px",
+                      position: "absolute",
+                      top: "44px",
+                      left: 0,
+                      minWidth: "175px",
+                      background: "rgba(9, 9, 11, 0.96)",
                       border: "1.5px solid #eab308",
-                      background: "rgba(9, 9, 11, 0.88)",
+                      borderRadius: "12px",
+                      padding: "6px",
+                      zIndex: 30,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "4px",
                     }}
                   >
-                    <input
-                      type="text"
-                      value={userGoal}
-                      maxLength={MAX_GOAL_CHARS}
-                      onChange={(e) => setUserGoal(e.target.value)}
-                      placeholder={
-                        listening
-                          ? "Listening..."
-                          : "e.g., Learn Python, ML, and APIs"
-                      }
+                    <div
                       style={{
-                        flex: 1,
-                        minWidth: 0,
+                        padding: "6px 10px",
+                        fontSize: "11.5px",
+                        color: "#eab308",
+                        fontWeight: 700,
+                        borderBottom: "1px solid #eab308",
+                      }}
+                    >
+                      Settings
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => openAuthModal("login")}
+                      style={{
+                        width: "100%",
+                        textAlign: "left",
+                        padding: "9px 10px",
+                        borderRadius: "8px",
                         border: "none",
                         background: "transparent",
                         color: "#ffffff",
-                        fontSize: "15px",
-                        padding: "6px 0",
-                        outline: "none",
-                      }}
-                    />
-
-                    <button
-                      type="button"
-                      aria-label={
-                        listening ? "Stop voice input" : "Voice to text search"
-                      }
-                      title={
-                        listening ? "Listening... tap to stop" : "Voice to text"
-                      }
-                      onClick={handleVoiceToggle}
-                      style={{
-                        width: "36px",
-                        height: "36px",
-                        borderRadius: "8px",
-                        border: "1.5px solid #eab308",
-                        background: listening
-                          ? "#eab308"
-                          : "rgba(9, 9, 11, 0.88)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
+                        fontSize: "13.5px",
+                        fontWeight: 500,
                         cursor: "pointer",
-                        flexShrink: 0,
                       }}
                     >
-                      <MicIcon active={listening} />
+                      Log in
                     </button>
 
                     <button
                       type="button"
-                      aria-label="Picture search"
-                      title="Search using a picture"
-                      onClick={() => fileInputRef.current?.click()}
+                      role="menuitem"
+                      onClick={() => openAuthModal("signin")}
                       style={{
-                        width: "36px",
-                        height: "36px",
+                        width: "100%",
+                        textAlign: "left",
+                        padding: "9px 10px",
                         borderRadius: "8px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        cursor: "pointer",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <CameraIcon />
-                    </button>
-
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePictureSelect}
-                      style={{ display: "none" }}
-                    />
-                  </div>
-
-                  {pickedImage && (
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "10px",
-                        padding: "8px 10px",
-                        borderRadius: "10px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "10px",
-                          minWidth: 0,
-                        }}
-                      >
-                        <img
-                          src={pickedImage.previewUrl}
-                          alt={pickedImage.name}
-                          style={{
-                            width: "44px",
-                            height: "44px",
-                            objectFit: "cover",
-                            borderRadius: "6px",
-                            border: "1px solid #eab308",
-                            flexShrink: 0,
-                          }}
-                        />
-                        <span
-                          style={{
-                            fontSize: "12.5px",
-                            color: "#ffffff",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {pickedImage.name}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={clearPickedImage}
-                        style={{
-                          padding: "4px 9px",
-                          fontSize: "12px",
-                          borderRadius: "6px",
-                          border: "1px solid #eab308",
-                          background: "rgba(9, 9, 11, 0.88)",
-                          color: "#ffffff",
-                          cursor: "pointer",
-                          flexShrink: 0,
-                        }}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  )}
-
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      fontSize: "12px",
-                      color: "#ffffff",
-                    }}
-                  >
-                    <span>
-                      {listening
-                        ? "Speak your topic or course goal..."
-                        : "Tip: Tap mic for voice or camera for picture search"}
-                    </span>
-                    <span>
-                      {userGoal.length}/{MAX_GOAL_CHARS}
-                    </span>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "8px", marginTop: "2px" }}>
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      style={{
-                        flex: 1,
-                        padding: "11px 16px",
-                        fontSize: "15px",
-                        fontWeight: 700,
-                        borderRadius: "10px",
-                        border: "1.5px solid #eab308",
-                        background: "#eab308",
+                        border: "none",
+                        background: "transparent",
                         color: "#ffffff",
-                        cursor: loading ? "not-allowed" : "pointer",
+                        fontSize: "13.5px",
+                        fontWeight: 500,
+                        cursor: "pointer",
                       }}
                     >
-                      {loading
-                        ? "Generating Roadmap..."
-                        : "Get Recommendations"}
+                      Sign in
                     </button>
 
-                    {(userGoal || recommendation || error || pickedImage) && (
-                      <button
-                        type="button"
-                        disabled={loading}
-                        onClick={handleClear}
-                        style={{
-                          padding: "11px 14px",
-                          fontSize: "14px",
-                          fontWeight: 600,
-                          borderRadius: "10px",
-                          border: "1.5px solid #eab308",
-                          background: "rgba(9, 9, 11, 0.88)",
-                          color: "#ffffff",
-                          cursor: loading ? "not-allowed" : "pointer",
-                        }}
-                      >
-                        Clear
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      style={{
+                        width: "100%",
+                        textAlign: "left",
+                        padding: "9px 10px",
+                        borderRadius: "8px",
+                        border: "none",
+                        background: "transparent",
+                        color: "#ffffff",
+                        fontSize: "13.5px",
+                        fontWeight: 500,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Sign out
+                    </button>
                   </div>
-                </div>
-              </form>
+                )}
+              </div>
 
-              {/* Rotating Subject Tabs Only Inside This Section (Every 5s Across All Subjects) */}
+              <div style={{ fontSize: "12px", color: "#ffffff", opacity: 0.85 }}>
+                {currentUser ? `Account: ${currentUser.name}` : "Guest"}
+              </div>
+            </div>
+
+            {authMessage && (
               <div
                 style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "8px",
-                  marginTop: "14px",
+                  marginBottom: "10px",
+                  padding: "8px 12px",
+                  borderRadius: "10px",
+                  border: "1.5px solid #eab308",
+                  background: "rgba(9, 9, 11, 0.88)",
+                  color: "#ffffff",
+                  fontSize: "12.5px",
+                  textAlign: "center",
                 }}
               >
-                {rotatingGoalSubjects.map((item) => (
+                {authMessage}
+              </div>
+            )}
+
+            {/* Log in / Sign in Modal */}
+            {authModalMode && (
+              <section
+                style={{
+                  background: "rgba(9, 9, 11, 0.88)",
+                  color: "#ffffff",
+                  border: "1.5px solid #eab308",
+                  borderRadius: "14px",
+                  padding: "18px",
+                  marginBottom: "18px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginBottom: "12px",
+                  }}
+                >
+                  <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#ffffff" }}>
+                    {authModalMode === "signin" ? "Sign in" : "Log in"}
+                  </h2>
                   <button
-                    key={`${goalCycleTick}-${item.globalIndex}-${item.label}`}
                     type="button"
-                    disabled={loading}
-                    onClick={() => handleChipClick(item)}
-                    className="subject-section-toggle"
+                    onClick={() => setAuthModalMode(null)}
                     style={{
-                      padding: "7px 12px",
-                      fontSize: "13px",
-                      fontWeight: 500,
-                      borderRadius: "999px",
+                      padding: "5px 10px",
+                      borderRadius: "8px",
                       border: "1.5px solid #eab308",
                       background: "rgba(9, 9, 11, 0.88)",
                       color: "#ffffff",
-                      cursor: loading ? "not-allowed" : "pointer",
-                      textAlign: "left",
+                      fontSize: "12px",
+                      cursor: "pointer",
                     }}
                   >
-                    {item.label}
+                    Close
                   </button>
-                ))}
-              </div>
-
-              {error && (
-                <div
-                  role="alert"
-                  style={{
-                    marginTop: "14px",
-                    padding: "11px 13px",
-                    borderRadius: "10px",
-                    background: "rgba(9, 9, 11, 0.88)",
-                    border: "1.5px solid #eab308",
-                    color: "#ffffff",
-                    fontSize: "14px",
-                  }}
-                >
-                  {error}
                 </div>
-              )}
-            </section>
 
-            {/* Recommendation Output */}
-            {recommendation && (
-              <section
-                style={{
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  border: "1.5px solid #eab308",
-                  borderRadius: "14px",
-                  padding: "18px",
-                  marginBottom: "20px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "10px",
-                    paddingBottom: "10px",
-                    marginBottom: "12px",
-                    borderBottom: "1.5px solid #eab308",
-                  }}
+                <form
+                  onSubmit={handleAuthSubmit}
+                  style={{ display: "flex", flexDirection: "column", gap: "10px" }}
                 >
-                  <span
-                    style={{
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      color: "#ffffff",
-                    }}
-                  >
-                    Recommended Learning Path
-                  </span>
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <ExploreButton
-                      label="Explore"
-                      onClick={() => handleExploreSection("recommendation")}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleCopy}
+                  {authModalMode === "signin" && (
+                    <input
+                      type="text"
+                      value={authName}
+                      onChange={(e) => setAuthName(e.target.value)}
+                      placeholder="Your name"
                       style={{
-                        padding: "6px 12px",
-                        fontSize: "12.5px",
-                        fontWeight: 600,
-                        borderRadius: "8px",
-                        border: "1.5px solid #eab308",
-                        background: copied
-                          ? "#eab308"
-                          : "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {copied ? "Copied!" : "Copy"}
-                    </button>
-                  </div>
-                </div>
-                <div
-                  style={{
-                    fontSize: "14.5px",
-                    lineHeight: 1.65,
-                    overflowX: "auto",
-                    color: "#ffffff",
-                  }}
-                >
-                  <ReactMarkdown>{recommendation}</ReactMarkdown>
-                </div>
-              </section>
-            )}
-
-            {/* Selected Course Detail + YouTube Recommendations */}
-            {selectedCourse && (
-              <section
-                style={{
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  border: "1.5px solid #eab308",
-                  borderRadius: "14px",
-                  padding: "18px",
-                  marginBottom: "20px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    justifyContent: "space-between",
-                    gap: "10px",
-                    paddingBottom: "12px",
-                    marginBottom: "14px",
-                    borderBottom: "1.5px solid #eab308",
-                  }}
-                >
-                  <div>
-                    <h2
-                      style={{
-                        margin: 0,
-                        fontSize: "1.2rem",
-                        color: "#ffffff",
-                      }}
-                    >
-                      {selectedCourse.displayName}
-                    </h2>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "8px",
-                        marginTop: "8px",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "12px",
-                          padding: "3px 10px",
-                          borderRadius: "999px",
-                          border: "1.5px solid #eab308",
-                          color: "#ffffff",
-                        }}
-                      >
-                        {selectedCourse.displayCategory}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: "12px",
-                          padding: "3px 10px",
-                          borderRadius: "999px",
-                          border: "1.5px solid #eab308",
-                          color: "#ffffff",
-                        }}
-                      >
-                        {selectedCourse.displayLevel}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <ExploreButton
-                      label="Explore Tab"
-                      onClick={() => handleExploreSubject(selectedCourse)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCourse(null)}
-                      style={{
-                        padding: "6px 12px",
-                        fontSize: "12.5px",
-                        fontWeight: 600,
-                        borderRadius: "8px",
+                        width: "100%",
+                        boxSizing: "border-box",
+                        padding: "10px 12px",
+                        fontSize: "14px",
+                        borderRadius: "10px",
                         border: "1.5px solid #eab308",
                         background: "rgba(9, 9, 11, 0.88)",
                         color: "#ffffff",
-                        cursor: "pointer",
                       }}
-                    >
-                      Close
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    fontSize: "14.5px",
-                    lineHeight: 1.65,
-                    color: "#ffffff",
-                    marginBottom: "14px",
-                  }}
-                >
-                  {overviewLoading && (
-                    <p
-                      style={{
-                        margin: "0 0 8px",
-                        fontSize: "12.5px",
-                        opacity: 0.8,
-                      }}
-                    >
-                      Loading detailed AI overview...
-                    </p>
+                    />
                   )}
-                  <ReactMarkdown>{courseOverview}</ReactMarkdown>
-                </div>
-
-                {/* Marked Action Area: Let's Begin Button */}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "flex-end",
-                    padding: "10px 0 14px",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={handleOpenBeginTab}
+                  <input
+                    type="email"
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    placeholder="Email address"
                     style={{
-                      padding: "9px 18px",
-                      fontSize: "13.5px",
-                      fontWeight: 800,
+                      width: "100%",
+                      boxSizing: "border-box",
+                      padding: "10px 12px",
+                      fontSize: "14px",
+                      borderRadius: "10px",
+                      border: "1.5px solid #eab308",
+                      background: "rgba(9, 9, 11, 0.88)",
+                      color: "#ffffff",
+                    }}
+                  />
+                  <input
+                    type="password"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder="Password"
+                    style={{
+                      width: "100%",
+                      boxSizing: "border-box",
+                      padding: "10px 12px",
+                      fontSize: "14px",
+                      borderRadius: "10px",
+                      border: "1.5px solid #eab308",
+                      background: "rgba(9, 9, 11, 0.88)",
+                      color: "#ffffff",
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    style={{
+                      padding: "10px 14px",
+                      fontSize: "14px",
+                      fontWeight: 700,
                       borderRadius: "10px",
                       border: "1.5px solid #eab308",
                       background: "#eab308",
@@ -2048,37 +1494,1420 @@ export default function App() {
                       cursor: "pointer",
                     }}
                   >
-                    Let&apos;s Begin →
+                    {authModalMode === "signin"
+                      ? "Continue with Sign in"
+                      : "Continue with Log in"}
                   </button>
+                </form>
+
+                {/* Social Login Divider & Buttons with Emblems */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    margin: "14px 0 12px",
+                    fontSize: "12px",
+                    color: "#ffffff",
+                    opacity: 0.75,
+                  }}
+                >
+                  <div style={{ flex: 1, height: "1px", background: "#eab308" }} />
+                  <span>OR</span>
+                  <div style={{ flex: 1, height: "1px", background: "#eab308" }} />
                 </div>
 
                 <div
                   style={{
-                    borderTop: "1.5px solid #eab308",
-                    paddingTop: "14px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "9px",
                   }}
                 >
-                  <h3
+                  <button
+                    type="button"
+                    onClick={() =>
+                      completeSocialLogin(
+                        "Google",
+                        "Google Learner",
+                        "learner@gmail.com"
+                      )
+                    }
                     style={{
-                      margin: "0 0 10px",
-                      fontSize: "1rem",
+                      width: "100%",
+                      padding: "10px 14px",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      borderRadius: "10px",
+                      border: "1.5px solid #eab308",
+                      background: "rgba(9, 9, 11, 0.88)",
                       color: "#ffffff",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "10px",
+                      cursor: "pointer",
                     }}
                   >
-                    YouTube Recommendations
-                  </h3>
+                    <GoogleEmblem />
+                    <span>Continue with Google</span>
+                  </button>
 
-                  {ytLoading ? (
-                    <p
+                  <button
+                    type="button"
+                    onClick={() =>
+                      completeSocialLogin(
+                        "Facebook",
+                        "Facebook Learner",
+                        "learner@facebook.com"
+                      )
+                    }
+                    style={{
+                      width: "100%",
+                      padding: "10px 14px",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      borderRadius: "10px",
+                      border: "1.5px solid #eab308",
+                      background: "rgba(9, 9, 11, 0.88)",
+                      color: "#ffffff",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "10px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <FacebookEmblem />
+                    <span>Continue with Facebook</span>
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* Header */}
+            <header
+              style={{
+                padding: "4px 0 14px",
+                textAlign: "center",
+              }}
+            >
+              <CorSathiEmblem
+                imageFailed={logoImageFailed}
+                onImageError={() => setLogoImageFailed(true)}
+              />
+              <h1
+                className="shiny-logo"
+                style={{
+                  margin: 0,
+                  fontSize: "2.4rem",
+                  fontWeight: 800,
+                  lineHeight: 1.15,
+                  letterSpacing: "0.02em",
+                }}
+              >
+                CorSathi
+              </h1>
+              <p
+                style={{
+                  margin: "6px 0 0",
+                  fontSize: "13.5px",
+                  color: "#ffffff",
+                  opacity: 0.85,
+                  letterSpacing: "0.02em",
+                }}
+              >
+                Your AI based personal course guide
+              </p>
+
+              {/* Tab Switcher: Home vs Explore Only */}
+              <div
+                role="tablist"
+                style={{
+                  display: "inline-flex",
+                  gap: "8px",
+                  marginTop: "14px",
+                  padding: "4px",
+                  borderRadius: "12px",
+                  border: "1.5px solid #eab308",
+                  background: "rgba(9, 9, 11, 0.9)",
+                }}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "home"}
+                  onClick={() => setActiveTab("home")}
+                  style={{
+                    padding: "7px 16px",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    borderRadius: "8px",
+                    border: "none",
+                    background: activeTab === "home" ? "#eab308" : "transparent",
+                    color: "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  Home
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "explore"}
+                  onClick={() => handleExploreSection(exploreSource)}
+                  style={{
+                    padding: "7px 16px",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    borderRadius: "8px",
+                    border: "none",
+                    background:
+                      activeTab === "explore" ? "#eab308" : "transparent",
+                    color: "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  Explore
+                </button>
+              </div>
+            </header>
+
+            {activeTab === "home" ? (
+              <>
+                {/* Goal Input Card */}
+                <section
+                  style={{
+                    background: "rgba(9, 9, 11, 0.88)",
+                    color: "#ffffff",
+                    border: "1.5px solid #eab308",
+                    borderRadius: "14px",
+                    padding: "18px",
+                    marginBottom: "18px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    <span
                       style={{
-                        margin: 0,
-                        fontSize: "13.5px",
+                        fontSize: "12.5px",
+                        fontWeight: 700,
+                        color: "#eab308",
+                      }}
+                    >
+                      Learning Goal & Discovery
+                    </span>
+                    <ExploreButton
+                      label="Explore Goal"
+                      onClick={() => handleExploreSection("goal")}
+                    />
+                  </div>
+
+                  <form onSubmit={handleRecommend}>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "10px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          padding: "6px 8px 6px 14px",
+                          borderRadius: "10px",
+                          border: "1.5px solid #eab308",
+                          background: "rgba(9, 9, 11, 0.88)",
+                        }}
+                      >
+                        <input
+                          type="text"
+                          value={userGoal}
+                          maxLength={MAX_GOAL_CHARS}
+                          onChange={(e) => setUserGoal(e.target.value)}
+                          placeholder={
+                            listening
+                              ? "Listening..."
+                              : "e.g., Learn Python, ML, and APIs"
+                          }
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            border: "none",
+                            background: "transparent",
+                            color: "#ffffff",
+                            fontSize: "15px",
+                            padding: "6px 0",
+                            outline: "none",
+                          }}
+                        />
+
+                        <button
+                          type="button"
+                          aria-label={
+                            listening ? "Stop voice input" : "Voice to text search"
+                          }
+                          title={
+                            listening ? "Listening... tap to stop" : "Voice to text"
+                          }
+                          onClick={handleVoiceToggle}
+                          style={{
+                            width: "36px",
+                            height: "36px",
+                            borderRadius: "8px",
+                            border: "1.5px solid #eab308",
+                            background: listening
+                              ? "#eab308"
+                              : "rgba(9, 9, 11, 0.88)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <MicIcon active={listening} />
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label="Picture search"
+                          title="Search using a picture"
+                          onClick={() => fileInputRef.current?.click()}
+                          style={{
+                            width: "36px",
+                            height: "36px",
+                            borderRadius: "8px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <CameraIcon />
+                        </button>
+
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handlePictureSelect}
+                          style={{ display: "none" }}
+                        />
+                      </div>
+
+                      {pickedImage && (
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "10px",
+                            padding: "8px 10px",
+                            borderRadius: "10px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "10px",
+                              minWidth: 0,
+                            }}
+                          >
+                            <img
+                              src={pickedImage.previewUrl}
+                              alt={pickedImage.name}
+                              style={{
+                                width: "44px",
+                                height: "44px",
+                                objectFit: "cover",
+                                borderRadius: "6px",
+                                border: "1px solid #eab308",
+                                flexShrink: 0,
+                              }}
+                            />
+                            <span
+                              style={{
+                                fontSize: "12.5px",
+                                color: "#ffffff",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {pickedImage.name}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={clearPickedImage}
+                            style={{
+                              padding: "4px 9px",
+                              fontSize: "12px",
+                              borderRadius: "6px",
+                              border: "1px solid #eab308",
+                              background: "rgba(9, 9, 11, 0.88)",
+                              color: "#ffffff",
+                              cursor: "pointer",
+                              flexShrink: 0,
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
+
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          fontSize: "12px",
+                          color: "#ffffff",
+                        }}
+                      >
+                        <span>
+                          {listening
+                            ? "Speak your topic or course goal..."
+                            : "Tip: Tap mic for voice or camera for picture search"}
+                        </span>
+                        <span>
+                          {userGoal.length}/{MAX_GOAL_CHARS}
+                        </span>
+                      </div>
+
+                      <div style={{ display: "flex", gap: "8px", marginTop: "2px" }}>
+                        <button
+                          type="submit"
+                          disabled={loading}
+                          style={{
+                            flex: 1,
+                            padding: "11px 16px",
+                            fontSize: "15px",
+                            fontWeight: 700,
+                            borderRadius: "10px",
+                            border: "1.5px solid #eab308",
+                            background: "#eab308",
+                            color: "#ffffff",
+                            cursor: loading ? "not-allowed" : "pointer",
+                          }}
+                        >
+                          {loading
+                            ? "Generating Roadmap..."
+                            : "Get Recommendations"}
+                        </button>
+
+                        {(userGoal || recommendation || error || pickedImage) && (
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={handleClear}
+                            style={{
+                              padding: "11px 14px",
+                              fontSize: "14px",
+                              fontWeight: 600,
+                              borderRadius: "10px",
+                              border: "1.5px solid #eab308",
+                              background: "rgba(9, 9, 11, 0.88)",
+                              color: "#ffffff",
+                              cursor: loading ? "not-allowed" : "pointer",
+                            }}
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </form>
+
+                  {/* Rotating Subject Tabs Only Inside This Section (Every 5s Across All Subjects) */}
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "8px",
+                      marginTop: "14px",
+                    }}
+                  >
+                    {rotatingGoalSubjects.map((item) => (
+                      <button
+                        key={`${goalCycleTick}-${item.globalIndex}-${item.label}`}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleChipClick(item)}
+                        className="subject-section-toggle"
+                        style={{
+                          padding: "7px 12px",
+                          fontSize: "13px",
+                          fontWeight: 500,
+                          borderRadius: "999px",
+                          border: "1.5px solid #eab308",
+                          background: "rgba(9, 9, 11, 0.88)",
+                          color: "#ffffff",
+                          cursor: loading ? "not-allowed" : "pointer",
+                          textAlign: "left",
+                        }}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {error && (
+                    <div
+                      role="alert"
+                      style={{
+                        marginTop: "14px",
+                        padding: "11px 13px",
+                        borderRadius: "10px",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        border: "1.5px solid #eab308",
+                        color: "#ffffff",
+                        fontSize: "14px",
+                      }}
+                    >
+                      {error}
+                    </div>
+                  )}
+                </section>
+
+                {/* Recommendation Output */}
+                {recommendation && (
+                  <section
+                    style={{
+                      background: "rgba(9, 9, 11, 0.88)",
+                      color: "#ffffff",
+                      border: "1.5px solid #eab308",
+                      borderRadius: "14px",
+                      padding: "18px",
+                      marginBottom: "20px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        paddingBottom: "10px",
+                        marginBottom: "12px",
+                        borderBottom: "1.5px solid #eab308",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          color: "#ffffff",
+                        }}
+                      >
+                        Recommended Learning Path
+                      </span>
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <ExploreButton
+                          label="Explore"
+                          onClick={() => handleExploreSection("recommendation")}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCopy}
+                          style={{
+                            padding: "6px 12px",
+                            fontSize: "12.5px",
+                            fontWeight: 600,
+                            borderRadius: "8px",
+                            border: "1.5px solid #eab308",
+                            background: copied
+                              ? "#eab308"
+                              : "rgba(9, 9, 11, 0.88)",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {copied ? "Copied!" : "Copy"}
+                        </button>
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "14.5px",
+                        lineHeight: 1.65,
+                        overflowX: "auto",
                         color: "#ffffff",
                       }}
                     >
-                      Fetching YouTube videos...
+                      <ReactMarkdown>{recommendation}</ReactMarkdown>
+                    </div>
+                  </section>
+                )}
+
+                {/* Selected Course Detail + YouTube Recommendations */}
+                {selectedCourse && (
+                  <section
+                    style={{
+                      background: "rgba(9, 9, 11, 0.88)",
+                      color: "#ffffff",
+                      border: "1.5px solid #eab308",
+                      borderRadius: "14px",
+                      padding: "18px",
+                      marginBottom: "20px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        paddingBottom: "12px",
+                        marginBottom: "14px",
+                        borderBottom: "1.5px solid #eab308",
+                      }}
+                    >
+                      <div>
+                        <h2
+                          style={{
+                            margin: 0,
+                            fontSize: "1.2rem",
+                            color: "#ffffff",
+                          }}
+                        >
+                          {selectedCourse.displayName}
+                        </h2>
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "8px",
+                            marginTop: "8px",
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              padding: "3px 10px",
+                              borderRadius: "999px",
+                              border: "1.5px solid #eab308",
+                              color: "#ffffff",
+                            }}
+                          >
+                            {selectedCourse.displayCategory}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              padding: "3px 10px",
+                              borderRadius: "999px",
+                              border: "1.5px solid #eab308",
+                              color: "#ffffff",
+                            }}
+                          >
+                            {selectedCourse.displayLevel}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <ExploreButton
+                          label="Explore Tab"
+                          onClick={() => handleExploreSubject(selectedCourse)}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCourse(null)}
+                          style={{
+                            padding: "6px 12px",
+                            fontSize: "12.5px",
+                            fontWeight: 600,
+                            borderRadius: "8px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Close
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        fontSize: "14.5px",
+                        lineHeight: 1.65,
+                        color: "#ffffff",
+                        marginBottom: "14px",
+                      }}
+                    >
+                      {overviewLoading && (
+                        <p
+                          style={{
+                            margin: "0 0 8px",
+                            fontSize: "12.5px",
+                            opacity: 0.8,
+                          }}
+                        >
+                          Loading detailed AI overview...
+                        </p>
+                      )}
+                      <ReactMarkdown>{courseOverview}</ReactMarkdown>
+                    </div>
+
+                    {/* Subject Action: Opens Let's Begin in a New Browser Tab */}
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "flex-end",
+                        padding: "10px 0 14px",
+                      }}
+                    >
+                      <LetsBeginButton
+                        onClick={() => openSubjectInNewBrowserTab(selectedCourse)}
+                      />
+                    </div>
+
+                    <div
+                      style={{
+                        borderTop: "1.5px solid #eab308",
+                        paddingTop: "14px",
+                      }}
+                    >
+                      <h3
+                        style={{
+                          margin: "0 0 10px",
+                          fontSize: "1rem",
+                          color: "#ffffff",
+                        }}
+                      >
+                        YouTube Recommendations
+                      </h3>
+
+                      {ytLoading ? (
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: "13.5px",
+                            color: "#ffffff",
+                          }}
+                        >
+                          Fetching YouTube videos...
+                        </p>
+                      ) : (
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "10px",
+                          }}
+                        >
+                          {ytVideos.map((vid) => (
+                            <a
+                              key={vid.id}
+                              href={vid.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "12px",
+                                padding: "10px 12px",
+                                borderRadius: "10px",
+                                border: "1.5px solid #eab308",
+                                background: "rgba(9, 9, 11, 0.88)",
+                                color: "#ffffff",
+                                textDecoration: "none",
+                              }}
+                            >
+                              {vid.thumbnail && (
+                                <img
+                                  src={vid.thumbnail}
+                                  alt={vid.title}
+                                  style={{
+                                    width: "96px",
+                                    height: "54px",
+                                    objectFit: "cover",
+                                    borderRadius: "6px",
+                                    border: "1px solid #eab308",
+                                    flexShrink: 0,
+                                  }}
+                                />
+                              )}
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div
+                                  style={{
+                                    fontWeight: 700,
+                                    fontSize: "13.5px",
+                                    color: "#ffffff",
+                                  }}
+                                >
+                                  {vid.title}
+                                </div>
+                                <div
+                                  style={{
+                                    fontSize: "12px",
+                                    color: "#ffffff",
+                                    opacity: 0.8,
+                                    marginTop: "3px",
+                                  }}
+                                >
+                                  {vid.channelTitle} • Watch on YouTube
+                                </div>
+                              </div>
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {/* Courses Catalog */}
+                {courses.length > 0 && (
+                  <section
+                    style={{
+                      background: "rgba(9, 9, 11, 0.88)",
+                      color: "#ffffff",
+                      border: "1.5px solid #eab308",
+                      borderRadius: "14px",
+                      padding: "18px",
+                      marginBottom: "18px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                        marginBottom: "12px",
+                      }}
+                    >
+                      <h2
+                        style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}
+                      >
+                        Available Courses
+                      </h2>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <ExploreButton
+                          label="Explore All"
+                          onClick={() => handleExploreSection("catalog")}
+                        />
+                        <span
+                          style={{
+                            fontSize: "12.5px",
+                            fontWeight: 600,
+                            padding: "4px 10px",
+                            borderRadius: "999px",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#ffffff",
+                            border: "1.5px solid #eab308",
+                          }}
+                        >
+                          {filteredCourses.length} / {courses.length}
+                        </span>
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={courseSearch}
+                      onChange={(e) => setCourseSearch(e.target.value)}
+                      placeholder="Search courses (e.g., python, neural, sql)..."
+                      style={{
+                        width: "100%",
+                        boxSizing: "border-box",
+                        padding: "10px 12px",
+                        fontSize: "14.5px",
+                        marginBottom: "14px",
+                        borderRadius: "10px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                      }}
+                    />
+
+                    {filteredCourses.length > 0 ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "10px",
+                          maxHeight: "368px",
+                          overflowY: "auto",
+                          paddingRight: "4px",
+                        }}
+                      >
+                        {filteredCourses.map((c, idx) => {
+                          const titleText = getCourseTitle(c, idx);
+                          return (
+                            <div
+                              key={c.id || idx}
+                              onClick={() => handleCourseClick(c)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  handleCourseClick(c);
+                                }
+                              }}
+                              style={{
+                                width: "100%",
+                                boxSizing: "border-box",
+                                textAlign: "left",
+                                padding: "12px 14px",
+                                borderRadius: "10px",
+                                border: "1.5px solid #eab308",
+                                background: "rgba(9, 9, 11, 0.88)",
+                                cursor: "pointer",
+                                color: "#ffffff",
+                                flexShrink: 0,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "8px",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    fontWeight: 700,
+                                    fontSize: "14.5px",
+                                    color: "#ffffff",
+                                  }}
+                                >
+                                  {titleText}
+                                </div>
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <LetsBeginButton
+                                    compact
+                                    onClick={() => openSubjectInNewBrowserTab(c)}
+                                  />
+                                  <ExploreButton
+                                    label="Explore"
+                                    compact
+                                    onClick={() => handleExploreSubject(c)}
+                                  />
+                                </div>
+                              </div>
+                              {c.description && (
+                                <p
+                                  style={{
+                                    margin: "6px 0 0",
+                                    fontSize: "13.5px",
+                                    color: "#ffffff",
+                                    lineHeight: 1.45,
+                                  }}
+                                >
+                                  {c.description}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p
+                        style={{
+                          margin: 0,
+                          color: "#ffffff",
+                          fontSize: "14px",
+                        }}
+                      >
+                        No courses match "{courseSearch}".
+                      </p>
+                    )}
+                  </section>
+                )}
+
+                {/* Course Spotlight Slideshow Section in the Lower Area */}
+                {courses.length > 0 && activeSlideCourse && (
+                  <section
+                    style={{
+                      background: "rgba(9, 9, 11, 0.88)",
+                      color: "#ffffff",
+                      border: "1.5px solid #eab308",
+                      borderRadius: "14px",
+                      padding: "18px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                        marginBottom: "12px",
+                      }}
+                    >
+                      <h2
+                        style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}
+                      >
+                        Course Spotlight Slideshow
+                      </h2>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <LetsBeginButton
+                          compact
+                          onClick={() =>
+                            openSubjectInNewBrowserTab(activeSlideCourse)
+                          }
+                        />
+                        <ExploreButton
+                          label="Explore"
+                          onClick={() => handleExploreSubject(activeSlideCourse)}
+                        />
+                        <span
+                          style={{
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            padding: "4px 10px",
+                            borderRadius: "999px",
+                            border: "1.5px solid #eab308",
+                            color: "#ffffff",
+                          }}
+                        >
+                          {(slideIndex % courses.length) + 1} / {courses.length}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      onClick={() => handleCourseClick(activeSlideCourse)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleCourseClick(activeSlideCourse);
+                        }
+                      }}
+                      style={{ cursor: "pointer" }}
+                    >
+                      <CourseArtwork
+                        courseName={activeSlideName}
+                        category={activeSlideCourse.category}
+                        level={activeSlideCourse.difficulty_level}
+                      />
+
+                      {activeSlideCourse.description && (
+                        <p
+                          style={{
+                            margin: "12px 0 0",
+                            fontSize: "13.5px",
+                            lineHeight: 1.5,
+                            color: "#ffffff",
+                          }}
+                        >
+                          {activeSlideCourse.description}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Slideshow Controls */}
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                        marginTop: "14px",
+                      }}
+                    >
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <button
+                          type="button"
+                          onClick={handlePrevSlide}
+                          style={{
+                            padding: "7px 12px",
+                            fontSize: "12.5px",
+                            fontWeight: 600,
+                            borderRadius: "8px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleNextSlide}
+                          style={{
+                            padding: "7px 12px",
+                            fontSize: "12.5px",
+                            fontWeight: 600,
+                            borderRadius: "8px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Next
+                        </button>
+                      </div>
+
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <button
+                          type="button"
+                          onClick={() => setAutoPlaySlides((prev) => !prev)}
+                          style={{
+                            padding: "7px 12px",
+                            fontSize: "12.5px",
+                            fontWeight: 600,
+                            borderRadius: "8px",
+                            border: "1.5px solid #eab308",
+                            background: autoPlaySlides
+                              ? "#eab308"
+                              : "rgba(9, 9, 11, 0.88)",
+                            color: "#ffffff",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {autoPlaySlides ? "Pause" : "Auto Play"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExploreSubject(activeSlideCourse)}
+                          style={{
+                            padding: "7px 12px",
+                            fontSize: "12.5px",
+                            fontWeight: 700,
+                            borderRadius: "8px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#eab308",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Explore
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick Course Jump Strip */}
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "6px",
+                        overflowX: "auto",
+                        marginTop: "12px",
+                        paddingBottom: "4px",
+                      }}
+                    >
+                      {courses.map((c, i) => {
+                        const label = getCourseTitle(c, i);
+                        const isActive = i === slideIndex % courses.length;
+                        return (
+                          <button
+                            key={c.id || i}
+                            type="button"
+                            onClick={() => setSlideIndex(i)}
+                            style={{
+                              padding: "5px 10px",
+                              fontSize: "11.5px",
+                              fontWeight: isActive ? 700 : 500,
+                              borderRadius: "999px",
+                              border: "1.5px solid #eab308",
+                              background: isActive
+                                ? "#eab308"
+                                : "rgba(9, 9, 11, 0.88)",
+                              color: "#ffffff",
+                              whiteSpace: "nowrap",
+                              cursor: "pointer",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {i + 1}. {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+              </>
+            ) : (
+              /* Dedicated Explore Tab View Available to Every Subject & Section */
+              <section
+                style={{
+                  background: "rgba(9, 9, 11, 0.9)",
+                  color: "#ffffff",
+                  border: "1.5px solid #eab308",
+                  borderRadius: "14px",
+                  padding: "18px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    paddingBottom: "12px",
+                    marginBottom: "14px",
+                    borderBottom: "1.5px solid #eab308",
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: 700,
+                        color: "#eab308",
+                      }}
+                    >
+                      EXPLORE TAB • {sectionLabels[exploreSource] || "DEEP-DIVE"}
+                    </div>
+                    <h2 style={{ margin: "3px 0 0", fontSize: "1.2rem" }}>
+                      {selectedCourse?.displayName ||
+                        sectionLabels[exploreSource] ||
+                        "Precise Details"}
+                    </h2>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    {selectedCourse && (
+                      <LetsBeginButton
+                        compact
+                        onClick={() =>
+                          openSubjectInNewBrowserTab(selectedCourse)
+                        }
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("home")}
+                      style={{
+                        padding: "7px 12px",
+                        fontSize: "12.5px",
+                        fontWeight: 700,
+                        borderRadius: "8px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ← Back to Home
+                    </button>
+                  </div>
+                </div>
+
+                {/* Direct Subject / Course Switcher Inside Explore Tab */}
+                {courses.length > 0 && (
+                  <div style={{ marginBottom: "14px" }}>
+                    <label
+                      htmlFor="explore-subject-select"
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: "#eab308",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      Select Any Subject ({courses.length} Available)
+                    </label>
+                    <select
+                      id="explore-subject-select"
+                      value={
+                        selectedCourse
+                          ? String(
+                              courses.findIndex(
+                                (item, idx) =>
+                                  getCourseTitle(item, idx) ===
+                                  selectedCourse.displayName
+                              )
+                            )
+                          : "0"
+                      }
+                      onChange={(e) => {
+                        const idx = Number(e.target.value);
+                        if (courses[idx]) handleExploreSubject(courses[idx]);
+                      }}
+                      style={{
+                        width: "100%",
+                        boxSizing: "border-box",
+                        padding: "10px 12px",
+                        fontSize: "13.5px",
+                        borderRadius: "10px",
+                        border: "1.5px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.95)",
+                        color: "#ffffff",
+                      }}
+                    >
+                      {courses.map((c, i) => (
+                        <option key={c.id || i} value={String(i)}>
+                          {i + 1}. {getCourseTitle(c, i)} (
+                          {c.category || "General"})
+                        </option>
+                      ))}
+                    </select>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "6px",
+                        overflowX: "auto",
+                        marginTop: "10px",
+                        paddingBottom: "4px",
+                      }}
+                    >
+                      {courses.map((c, i) => {
+                        const titleText = getCourseTitle(c, i);
+                        const isCurrent =
+                          selectedCourse?.displayName === titleText;
+                        return (
+                          <button
+                            key={c.id || i}
+                            type="button"
+                            onClick={() => handleExploreSubject(c)}
+                            style={{
+                              padding: "5px 10px",
+                              fontSize: "11.5px",
+                              fontWeight: isCurrent ? 700 : 500,
+                              borderRadius: "999px",
+                              border: "1.5px solid #eab308",
+                              background: isCurrent
+                                ? "#eab308"
+                                : "rgba(9, 9, 11, 0.88)",
+                              color: "#ffffff",
+                              whiteSpace: "nowrap",
+                              cursor: "pointer",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {titleText}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Section View Switcher */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "8px",
+                    marginBottom: "14px",
+                  }}
+                >
+                  {Object.entries(sectionLabels).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleExploreSection(key)}
+                      style={{
+                        padding: "6px 11px",
+                        fontSize: "12px",
+                        fontWeight: exploreSource === key ? 700 : 500,
+                        borderRadius: "999px",
+                        border: "1.5px solid #eab308",
+                        background:
+                          exploreSource === key
+                            ? "#eab308"
+                            : "rgba(9, 9, 11, 0.88)",
+                        color: "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedCourse && (
+                  <div style={{ marginBottom: "14px" }}>
+                    <CourseArtwork
+                      courseName={selectedCourse.displayName}
+                      category={selectedCourse.displayCategory}
+                      level={selectedCourse.displayLevel}
+                    />
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    fontSize: "14.5px",
+                    lineHeight: 1.65,
+                    color: "#ffffff",
+                    marginBottom: "18px",
+                  }}
+                >
+                  {exploreLoading && (
+                    <p
+                      style={{
+                        margin: "0 0 8px",
+                        fontSize: "12.5px",
+                        color: "#eab308",
+                      }}
+                    >
+                      Generating precise subject breakdown...
                     </p>
-                  ) : (
+                  )}
+                  <ReactMarkdown>
+                    {exploreDetail ||
+                      "Select any subject or section to view precise details here."}
+                  </ReactMarkdown>
+                </div>
+
+                {ytVideos.length > 0 && (
+                  <div
+                    style={{
+                      borderTop: "1.5px solid #eab308",
+                      paddingTop: "14px",
+                    }}
+                  >
+                    <h3
+                      style={{
+                        margin: "0 0 10px",
+                        fontSize: "1rem",
+                        color: "#ffffff",
+                      }}
+                    >
+                      Recommended Video Resources
+                    </h3>
                     <div
                       style={{
                         display: "flex",
@@ -2104,20 +2933,6 @@ export default function App() {
                             textDecoration: "none",
                           }}
                         >
-                          {vid.thumbnail && (
-                            <img
-                              src={vid.thumbnail}
-                              alt={vid.title}
-                              style={{
-                                width: "96px",
-                                height: "54px",
-                                objectFit: "cover",
-                                borderRadius: "6px",
-                                border: "1px solid #eab308",
-                                flexShrink: 0,
-                              }}
-                            />
-                          )}
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div
                               style={{
@@ -2136,757 +2951,17 @@ export default function App() {
                                 marginTop: "3px",
                               }}
                             >
-                              {vid.channelTitle} • Watch on YouTube
+                              {vid.channelTitle} • Open on YouTube
                             </div>
                           </div>
                         </a>
                       ))}
                     </div>
-                  )}
-                </div>
-              </section>
-            )}
-
-            {/* Courses Catalog */}
-            {courses.length > 0 && (
-              <section
-                style={{
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  border: "1.5px solid #eab308",
-                  borderRadius: "14px",
-                  padding: "18px",
-                  marginBottom: "18px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "8px",
-                    marginBottom: "12px",
-                  }}
-                >
-                  <h2
-                    style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}
-                  >
-                    Available Courses
-                  </h2>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <ExploreButton
-                      label="Explore All"
-                      onClick={() => handleExploreSection("catalog")}
-                    />
-                    <span
-                      style={{
-                        fontSize: "12.5px",
-                        fontWeight: 600,
-                        padding: "4px 10px",
-                        borderRadius: "999px",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        border: "1.5px solid #eab308",
-                      }}
-                    >
-                      {filteredCourses.length} / {courses.length}
-                    </span>
                   </div>
-                </div>
-
-                <input
-                  type="text"
-                  value={courseSearch}
-                  onChange={(e) => setCourseSearch(e.target.value)}
-                  placeholder="Search courses (e.g., python, neural, sql)..."
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    padding: "10px 12px",
-                    fontSize: "14.5px",
-                    marginBottom: "14px",
-                    borderRadius: "10px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.88)",
-                    color: "#ffffff",
-                  }}
-                />
-
-                {filteredCourses.length > 0 ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "10px",
-                      maxHeight: "368px",
-                      overflowY: "auto",
-                      paddingRight: "4px",
-                    }}
-                  >
-                    {filteredCourses.map((c, idx) => {
-                      const titleText = getCourseTitle(c, idx);
-                      return (
-                        <div
-                          key={c.id || idx}
-                          onClick={() => handleCourseClick(c)}
-                          role="button"
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              handleCourseClick(c);
-                            }
-                          }}
-                          style={{
-                            width: "100%",
-                            boxSizing: "border-box",
-                            textAlign: "left",
-                            padding: "12px 14px",
-                            borderRadius: "10px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            cursor: "pointer",
-                            color: "#ffffff",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "10px",
-                            }}
-                          >
-                            <div
-                              style={{
-                                fontWeight: 700,
-                                fontSize: "14.5px",
-                                color: "#ffffff",
-                              }}
-                            >
-                              {titleText}
-                            </div>
-                            <ExploreButton
-                              label="Explore"
-                              compact
-                              onClick={() => handleExploreSubject(c)}
-                            />
-                          </div>
-                          {c.description && (
-                            <p
-                              style={{
-                                margin: "6px 0 0",
-                                fontSize: "13.5px",
-                                color: "#ffffff",
-                                lineHeight: 1.45,
-                              }}
-                            >
-                              {c.description}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p
-                    style={{
-                      margin: 0,
-                      color: "#ffffff",
-                      fontSize: "14px",
-                    }}
-                  >
-                    No courses match "{courseSearch}".
-                  </p>
                 )}
               </section>
             )}
-
-            {/* Course Spotlight Slideshow Section in the Lower Area */}
-            {courses.length > 0 && activeSlideCourse && (
-              <section
-                style={{
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  border: "1.5px solid #eab308",
-                  borderRadius: "14px",
-                  padding: "18px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "8px",
-                    marginBottom: "12px",
-                  }}
-                >
-                  <h2
-                    style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}
-                  >
-                    Course Spotlight Slideshow
-                  </h2>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                    }}
-                  >
-                    <ExploreButton
-                      label="Explore"
-                      onClick={() => handleExploreSubject(activeSlideCourse)}
-                    />
-                    <span
-                      style={{
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        padding: "4px 10px",
-                        borderRadius: "999px",
-                        border: "1.5px solid #eab308",
-                        color: "#ffffff",
-                      }}
-                    >
-                      {(slideIndex % courses.length) + 1} / {courses.length}
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => handleCourseClick(activeSlideCourse)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleCourseClick(activeSlideCourse);
-                    }
-                  }}
-                  style={{ cursor: "pointer" }}
-                >
-                  <CourseArtwork
-                    courseName={activeSlideName}
-                    category={activeSlideCourse.category}
-                    level={activeSlideCourse.difficulty_level}
-                  />
-
-                  {activeSlideCourse.description && (
-                    <p
-                      style={{
-                        margin: "12px 0 0",
-                        fontSize: "13.5px",
-                        lineHeight: 1.5,
-                        color: "#ffffff",
-                      }}
-                    >
-                      {activeSlideCourse.description}
-                    </p>
-                  )}
-                </div>
-
-                {/* Slideshow Controls */}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "8px",
-                    marginTop: "14px",
-                  }}
-                >
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <button
-                      type="button"
-                      onClick={handlePrevSlide}
-                      style={{
-                        padding: "7px 12px",
-                        fontSize: "12.5px",
-                        fontWeight: 600,
-                        borderRadius: "8px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Prev
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleNextSlide}
-                      style={{
-                        padding: "7px 12px",
-                        fontSize: "12.5px",
-                        fontWeight: 600,
-                        borderRadius: "8px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Next
-                    </button>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <button
-                      type="button"
-                      onClick={() => setAutoPlaySlides((prev) => !prev)}
-                      style={{
-                        padding: "7px 12px",
-                        fontSize: "12.5px",
-                        fontWeight: 600,
-                        borderRadius: "8px",
-                        border: "1.5px solid #eab308",
-                        background: autoPlaySlides
-                          ? "#eab308"
-                          : "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {autoPlaySlides ? "Pause" : "Auto Play"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleExploreSubject(activeSlideCourse)}
-                      style={{
-                        padding: "7px 12px",
-                        fontSize: "12.5px",
-                        fontWeight: 700,
-                        borderRadius: "8px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        color: "#eab308",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Explore
-                    </button>
-                  </div>
-                </div>
-
-                {/* Quick Course Jump Strip */}
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "6px",
-                    overflowX: "auto",
-                    marginTop: "12px",
-                    paddingBottom: "4px",
-                  }}
-                >
-                  {courses.map((c, i) => {
-                    const label = getCourseTitle(c, i);
-                    const isActive = i === slideIndex % courses.length;
-                    return (
-                      <button
-                        key={c.id || i}
-                        type="button"
-                        onClick={() => setSlideIndex(i)}
-                        style={{
-                          padding: "5px 10px",
-                          fontSize: "11.5px",
-                          fontWeight: isActive ? 700 : 500,
-                          borderRadius: "999px",
-                          border: "1.5px solid #eab308",
-                          background: isActive
-                            ? "#eab308"
-                            : "rgba(9, 9, 11, 0.88)",
-                          color: "#ffffff",
-                          whiteSpace: "nowrap",
-                          cursor: "pointer",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {i + 1}. {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
           </>
-        ) : activeTab === "begin" ? (
-          /* Dedicated "Let's Begin" Tab Ready for Options & Content You Specify Next */
-          <section
-            style={{
-              background: "rgba(9, 9, 11, 0.9)",
-              color: "#ffffff",
-              border: "1.5px solid #eab308",
-              borderRadius: "14px",
-              padding: "18px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-                paddingBottom: "12px",
-                marginBottom: "14px",
-                borderBottom: "1.5px solid #eab308",
-              }}
-            >
-              <div>
-                <div
-                  style={{
-                    fontSize: "11.5px",
-                    fontWeight: 700,
-                    color: "#eab308",
-                  }}
-                >
-                  LET&apos;S BEGIN TAB
-                </div>
-                <h2 style={{ margin: "3px 0 0", fontSize: "1.2rem" }}>
-                  {selectedCourse?.displayName || "Start Your Learning"}
-                </h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("home")}
-                style={{
-                  padding: "7px 12px",
-                  fontSize: "12.5px",
-                  fontWeight: 700,
-                  borderRadius: "8px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  cursor: "pointer",
-                }}
-              >
-                ← Back to Home
-              </button>
-            </div>
-
-            {selectedCourse && (
-              <div style={{ marginBottom: "14px" }}>
-                <CourseArtwork
-                  courseName={selectedCourse.displayName}
-                  category={selectedCourse.displayCategory}
-                  level={selectedCourse.displayLevel}
-                />
-              </div>
-            )}
-
-            <div
-              style={{
-                padding: "14px",
-                borderRadius: "10px",
-                border: "1.5px dashed #eab308",
-                background: "rgba(9, 9, 11, 0.75)",
-                fontSize: "14px",
-                lineHeight: 1.6,
-              }}
-            >
-              <div style={{ fontWeight: 700, color: "#eab308", marginBottom: "6px" }}>
-                Ready for Your Custom Options &amp; Content
-              </div>
-              <p style={{ margin: 0, opacity: 0.9 }}>
-                This <strong>Let&apos;s Begin</strong> tab is now set up for{" "}
-                <strong>{selectedCourse?.displayName || "your selected subject"}</strong>.
-                Whenever you share what options and content you want inside it, we will
-                add them right here.
-              </p>
-            </div>
-          </section>
-        ) : (
-          /* Dedicated Explore Tab View Available to Every Subject & Section */
-          <section
-            style={{
-              background: "rgba(9, 9, 11, 0.9)",
-              color: "#ffffff",
-              border: "1.5px solid #eab308",
-              borderRadius: "14px",
-              padding: "18px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-                paddingBottom: "12px",
-                marginBottom: "14px",
-                borderBottom: "1.5px solid #eab308",
-              }}
-            >
-              <div>
-                <div
-                  style={{
-                    fontSize: "11.5px",
-                    fontWeight: 700,
-                    color: "#eab308",
-                  }}
-                >
-                  EXPLORE TAB • {sectionLabels[exploreSource] || "DEEP-DIVE"}
-                </div>
-                <h2 style={{ margin: "3px 0 0", fontSize: "1.2rem" }}>
-                  {selectedCourse?.displayName ||
-                    sectionLabels[exploreSource] ||
-                    "Precise Details"}
-                </h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("home")}
-                style={{
-                  padding: "7px 12px",
-                  fontSize: "12.5px",
-                  fontWeight: 700,
-                  borderRadius: "8px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  cursor: "pointer",
-                }}
-              >
-                ← Back to Home
-              </button>
-            </div>
-
-            {/* Direct Subject / Course Switcher Inside Explore Tab */}
-            {courses.length > 0 && (
-              <div style={{ marginBottom: "14px" }}>
-                <label
-                  htmlFor="explore-subject-select"
-                  style={{
-                    display: "block",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    color: "#eab308",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Select Any Subject ({courses.length} Available)
-                </label>
-                <select
-                  id="explore-subject-select"
-                  value={
-                    selectedCourse
-                      ? String(
-                          courses.findIndex(
-                            (item, idx) =>
-                              getCourseTitle(item, idx) ===
-                              selectedCourse.displayName
-                          )
-                        )
-                      : "0"
-                  }
-                  onChange={(e) => {
-                    const idx = Number(e.target.value);
-                    if (courses[idx]) handleExploreSubject(courses[idx]);
-                  }}
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    padding: "10px 12px",
-                    fontSize: "13.5px",
-                    borderRadius: "10px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.95)",
-                    color: "#ffffff",
-                  }}
-                >
-                  {courses.map((c, i) => (
-                    <option key={c.id || i} value={String(i)}>
-                      {i + 1}. {getCourseTitle(c, i)} (
-                      {c.category || "General"})
-                    </option>
-                  ))}
-                </select>
-
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "6px",
-                    overflowX: "auto",
-                    marginTop: "10px",
-                    paddingBottom: "4px",
-                  }}
-                >
-                  {courses.map((c, i) => {
-                    const titleText = getCourseTitle(c, i);
-                    const isCurrent =
-                      selectedCourse?.displayName === titleText;
-                    return (
-                      <button
-                        key={c.id || i}
-                        type="button"
-                        onClick={() => handleExploreSubject(c)}
-                        style={{
-                          padding: "5px 10px",
-                          fontSize: "11.5px",
-                          fontWeight: isCurrent ? 700 : 500,
-                          borderRadius: "999px",
-                          border: "1.5px solid #eab308",
-                          background: isCurrent
-                            ? "#eab308"
-                            : "rgba(9, 9, 11, 0.88)",
-                          color: "#ffffff",
-                          whiteSpace: "nowrap",
-                          cursor: "pointer",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {titleText}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Section View Switcher */}
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "8px",
-                marginBottom: "14px",
-              }}
-            >
-              {Object.entries(sectionLabels).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => handleExploreSection(key)}
-                  style={{
-                    padding: "6px 11px",
-                    fontSize: "12px",
-                    fontWeight: exploreSource === key ? 700 : 500,
-                    borderRadius: "999px",
-                    border: "1.5px solid #eab308",
-                    background:
-                      exploreSource === key
-                        ? "#eab308"
-                        : "rgba(9, 9, 11, 0.88)",
-                    color: "#ffffff",
-                    cursor: "pointer",
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {selectedCourse && (
-              <div style={{ marginBottom: "14px" }}>
-                <CourseArtwork
-                  courseName={selectedCourse.displayName}
-                  category={selectedCourse.displayCategory}
-                  level={selectedCourse.displayLevel}
-                />
-              </div>
-            )}
-
-            <div
-              style={{
-                fontSize: "14.5px",
-                lineHeight: 1.65,
-                color: "#ffffff",
-                marginBottom: "18px",
-              }}
-            >
-              {exploreLoading && (
-                <p
-                  style={{
-                    margin: "0 0 8px",
-                    fontSize: "12.5px",
-                    color: "#eab308",
-                  }}
-                >
-                  Generating precise subject breakdown...
-                </p>
-              )}
-              <ReactMarkdown>
-                {exploreDetail ||
-                  "Select any subject or section to view precise details here."}
-              </ReactMarkdown>
-            </div>
-
-            {ytVideos.length > 0 && (
-              <div
-                style={{
-                  borderTop: "1.5px solid #eab308",
-                  paddingTop: "14px",
-                }}
-              >
-                <h3
-                  style={{
-                    margin: "0 0 10px",
-                    fontSize: "1rem",
-                    color: "#ffffff",
-                  }}
-                >
-                  Recommended Video Resources
-                </h3>
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "10px",
-                  }}
-                >
-                  {ytVideos.map((vid) => (
-                    <a
-                      key={vid.id}
-                      href={vid.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "12px",
-                        padding: "10px 12px",
-                        borderRadius: "10px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        textDecoration: "none",
-                      }}
-                    >
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontWeight: 700,
-                            fontSize: "13.5px",
-                            color: "#ffffff",
-                          }}
-                        >
-                          {vid.title}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: "12px",
-                            color: "#ffffff",
-                            opacity: 0.8,
-                            marginTop: "3px",
-                          }}
-                        >
-                          {vid.channelTitle} • Open on YouTube
-                        </div>
-                      </div>
-                    </a>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
         )}
       </div>
     </div>
