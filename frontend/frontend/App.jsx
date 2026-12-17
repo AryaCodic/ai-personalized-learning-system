@@ -698,7 +698,7 @@ export default function App() {
   const [authContact, setAuthContact] = useState(""); // Email or Phone Number (or User ID on login)
   const [authPassword, setAuthPassword] = useState("");
   const [otpInput, setOtpInput] = useState("");
-  const [generatedOtp, setGeneratedOtp] = useState("");
+  const [, setGeneratedOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
 
@@ -722,340 +722,300 @@ export default function App() {
   const [authMessage, setAuthMessage] = useState("");
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/api/courses`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => {
-        if (Array.isArray(data)) setCourses(data);
-      })
-      .catch(() => {});
-  }, []);
+    try {
+      localStorage.setItem("corsathi_users_db", JSON.stringify(registeredUsers));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [registeredUsers]);
 
-  // Every 5 seconds: cycle subjects through the Learning Goal & Discovery section
   useEffect(() => {
-    const interval = setInterval(() => {
+    try {
+      if (currentUser) {
+        localStorage.setItem("corsathi_user", JSON.stringify(currentUser));
+      } else {
+        localStorage.removeItem("corsathi_user");
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
       setGoalCycleTick((prev) => prev + 1);
     }, 5000);
-    return () => clearInterval(interval);
+    return () => clearInterval(timer);
   }, []);
 
-  // Build 4 quick subject tabs rotating every 5s across all available subjects (e.g., all 55)
-  const rotatingGoalSubjects = useMemo(() => {
-    if (courses.length === 0) {
-      return QUICK_GOALS.map((g, i) => ({
-        label: g,
-        course: null,
-        globalIndex: i,
-      }));
+  useEffect(() => {
+    async function loadCourses() {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/courses`);
+        const data = await res.json();
+        if (res.ok && Array.isArray(data)) {
+          setCourses(data);
+        }
+      } catch {
+        // Courses can still be recommended even if catalog fails to load
+      }
     }
-
-    const total = courses.length;
-    const startOffset = (goalCycleTick * 4) % total;
-    const slots = Math.min(4, total);
-    const items = [];
-    for (let i = 0; i < slots; i += 1) {
-      const idx = (startOffset + i) % total;
-      items.push({
-        label: getCourseTitle(courses[idx], idx),
-        course: courses[idx],
-        globalIndex: idx,
-      });
-    }
-    return items;
-  }, [courses, goalCycleTick]);
+    loadCourses();
+  }, []);
 
   useEffect(() => {
-    if (!autoPlaySlides || courses.length <= 1 || activeTab !== "home") return;
+    if (!autoPlaySlides || courses.length <= 1) return;
     const timer = setInterval(() => {
       setSlideIndex((prev) => (prev + 1) % courses.length);
-    }, 3600);
+    }, 4500);
     return () => clearInterval(timer);
-  }, [autoPlaySlides, courses.length, activeTab]);
+  }, [autoPlaySlides, courses.length]);
 
   useEffect(() => {
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // Ignore cleanup error
-        }
-      }
-      if (pickedImage?.previewUrl) {
-        URL.revokeObjectURL(pickedImage.previewUrl);
-      }
-    };
-  }, [pickedImage]);
+    if (slideIndex >= courses.length && courses.length > 0) {
+      setSlideIndex(0);
+    }
+  }, [courses.length, slideIndex]);
 
-  const activeSlideCourse = useMemo(() => {
-    if (courses.length === 0) return null;
-    return courses[slideIndex % courses.length];
-  }, [courses, slideIndex]);
+  useEffect(() => {
+    if (!beginParams.isBeginPage) return;
 
-  const filteredCourses = courses.filter((c) => {
+    const subjectTitle = beginParams.subject;
+    const subjectCategory = beginParams.category;
+    const subjectLevel = beginParams.level;
+
+    setActiveTab("explore");
+    setExploreSource("subject");
+    setSelectedCourse({
+      course_name: subjectTitle,
+      category: subjectCategory,
+      difficulty_level: subjectLevel,
+    });
+
+    fetchSubjectGuide(subjectTitle, subjectCategory, subjectLevel);
+    fetchYouTubeVideos(subjectTitle, subjectCategory);
+  }, [beginParams]);
+
+  const filteredCourses = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
-    if (!q) return true;
-    const title = (c.course_name || c.title || c.name || "").toLowerCase();
-    const category = (c.category || "").toLowerCase();
-    const desc = (c.description || "").toLowerCase();
-    return title.includes(q) || category.includes(q) || desc.includes(q);
-  });
+    if (!q) return courses;
+    return courses.filter((c, idx) => {
+      const title = getCourseTitle(c, idx).toLowerCase();
+      const cat = String(c?.category || "").toLowerCase();
+      const lvl = String(c?.difficulty_level || "").toLowerCase();
+      const desc = String(c?.description || "").toLowerCase();
+      return (
+        title.includes(q) ||
+        cat.includes(q) ||
+        lvl.includes(q) ||
+        desc.includes(q)
+      );
+    });
+  }, [courses, courseSearch]);
 
-  const persistSessionUser = (userData) => {
-    setCurrentUser(userData);
+  const rotatingQuickGoals = useMemo(() => {
+    if (courses.length > 0) {
+      const offset = (goalCycleTick * 2) % courses.length;
+      const picked = [];
+      for (let i = 0; i < Math.min(4, courses.length); i += 1) {
+        const course = courses[(offset + i) % courses.length];
+        picked.push(getCourseTitle(course, (offset + i) % courses.length));
+      }
+      return picked;
+    }
+    const shift = goalCycleTick % QUICK_GOALS.length;
+    return [...QUICK_GOALS.slice(shift), ...QUICK_GOALS.slice(0, shift)];
+  }, [courses, goalCycleTick]);
+
+  async function fetchYouTubeVideos(courseName, category = "") {
+    setYtLoading(true);
+    const fallbackList = buildYouTubeSearchLinks(courseName, category);
+
+    if (!YOUTUBE_API_KEY) {
+      setYtVideos(fallbackList);
+      setYtLoading(false);
+      return;
+    }
+
     try {
-      localStorage.setItem("corsathi_user", JSON.stringify(userData));
+      const q = `${courseName} ${category} tutorial course`.trim();
+      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=4&q=${encodeURIComponent(
+        q
+      )}&key=${encodeURIComponent(YOUTUBE_API_KEY)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (res.ok && Array.isArray(data.items) && data.items.length > 0) {
+        const mapped = data.items.map((item) => ({
+          id: item.id?.videoId || item.etag,
+          title: item.snippet?.title || `${courseName} Video`,
+          channelTitle: item.snippet?.channelTitle || "YouTube",
+          url: item.id?.videoId
+            ? `https://www.youtube.com/watch?v=${item.id.videoId}`
+            : fallbackList[0].url,
+          thumbnail: item.snippet?.thumbnails?.medium?.url || null,
+        }));
+        setYtVideos(mapped);
+      } else {
+        setYtVideos(fallbackList);
+      }
     } catch {
-      // Ignore storage restrictions
+      setYtVideos(fallbackList);
+    } finally {
+      setYtLoading(false);
     }
-  };
+  }
 
-  const completeSocialLogin = (providerName, displayName, contact) => {
-    const userData = {
-      name: displayName,
-      contact,
-      userId: generateUniqueUserId(displayName),
-      provider: providerName,
-    };
-    persistSessionUser(userData);
-    setAuthMessage(
-      `Signed in with ${providerName} as ${userData.name} (${userData.userId}).`
-    );
-    setAuthModalMode(null);
-    setAuthName("");
-    setAuthContact("");
-    setAuthPassword("");
-    setOtpInput("");
-    setOtpSent(false);
-    setOtpVerified(false);
-    setGeneratedOtp("");
-    setError("");
-    setTimeout(() => setAuthMessage(""), 3500);
-  };
+  async function fetchSubjectGuide(courseName, category = "", level = "") {
+    setOverviewLoading(true);
+    setCourseOverview("");
 
-  const openAuthModal = (mode) => {
-    setAuthModalMode(mode);
-    setAuthMethod(mode === "signin" ? "password" : "password");
-    setMenuOpen(false);
-    setOtpInput("");
-    setOtpSent(false);
-    setOtpVerified(false);
-    setGeneratedOtp("");
-    setError("");
-  };
-
-  const handleSendOtp = () => {
-    const cleanContact = normalizeContact(authContact);
-    if (!cleanContact || cleanContact.length < 5) {
-      setError("Please enter a valid email address or mobile number first.");
-      return;
-    }
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
-    setOtpInput("");
-    setOtpSent(true);
-    setOtpVerified(false);
-    setError("");
-  };
-
-  const handleVerifyOtp = () => {
-    if (!otpSent) {
-      setError("Please tap Send OTP first.");
-      return;
-    }
-    if (otpInput.trim() !== generatedOtp) {
-      setError("Invalid OTP. Please check the 6-digit code and try again.");
-      return;
-    }
-    setOtpVerified(true);
-    setError("");
-  };
-
-  const handleAuthSubmit = (e) => {
-    e.preventDefault();
-    const cleanContact = normalizeContact(authContact);
-
-    if (!cleanContact) {
-      setError("Please enter your email address, phone number, or User ID.");
-      return;
-    }
-
-    // SIGN IN (New User Registration with Unique Password + User ID + Optional OTP)
-    if (authModalMode === "signin") {
-      if (!authName.trim()) {
-        setError("Please enter your name to sign in.");
-        return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userGoal: `Give a clear, structured learning overview, core topics, and step-by-step study path for the subject "${courseName}" (${category || "General"}, ${level || "All Levels"}).`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Could not load subject guide.");
       }
-
-      const pwd = authPassword.trim();
-      if (!pwd || pwd.length < 6) {
-        setError(
-          "Please set a unique password (at least 6 characters) or tap Generate Unique."
-        );
-        return;
-      }
-
-      // Ensure password is unique across existing users
-      const passwordTaken = registeredUsers.some(
-        (u) => u.password === pwd && u.contact !== cleanContact
+      setCourseOverview(
+        data.recommendation ||
+          `Start with the fundamentals of **${courseName}**, practice hands-on exercises, and build a small project.`
       );
-      if (passwordTaken) {
-        setError(
-          "This password is already used by another account. Please pick a unique password or tap Generate Unique."
-        );
-        return;
-      }
-
-      if (authMethod === "otp" && !otpVerified) {
-        setError("Please send and verify the OTP for your email or phone number.");
-        return;
-      }
-
-      const existingByContact = registeredUsers.find(
-        (u) => u.contact === cleanContact
+    } catch (err) {
+      setCourseOverview(
+        err.message ||
+          `Start with the core concepts of **${courseName}** and practice step by step.`
       );
-      const uniqueUserId =
-        existingByContact?.userId || generateUniqueUserId(authName.trim());
+    } finally {
+      setOverviewLoading(false);
+    }
+  }
 
-      const newUserRecord = {
-        userId: uniqueUserId,
-        name: authName.trim(),
-        contact: cleanContact,
-        password: pwd,
-        verifiedOtp: authMethod === "otp" ? otpVerified : false,
-      };
+  async function handleSelectCourse(course, idx = 0) {
+    const title = getCourseTitle(course, idx);
+    const category = course?.category || "General";
+    const level = course?.difficulty_level || "All Levels";
+    const description = course?.description || "";
 
-      const updatedDb = [
-        ...registeredUsers.filter((u) => u.contact !== cleanContact),
-        newUserRecord,
-      ];
-      setRegisteredUsers(updatedDb);
-      try {
-        localStorage.setItem("corsathi_users_db", JSON.stringify(updatedDb));
-      } catch {
-        // Ignore storage restrictions
+    setSelectedCourse({
+      ...course,
+      course_name: title,
+      category,
+      difficulty_level: level,
+      description,
+    });
+    setActiveTab("explore");
+    setExploreSource("subject");
+    setExploreDetail("");
+    setError("");
+
+    await Promise.all([
+      fetchSubjectGuide(title, category, level),
+      fetchYouTubeVideos(title, category),
+    ]);
+  }
+
+  async function handleExploreMore(topicText, sourceType = "goal") {
+    const cleanTopic = (topicText || "").trim();
+    if (!cleanTopic) return;
+
+    setActiveTab("explore");
+    setExploreSource(sourceType);
+    setExploreLoading(true);
+    setExploreDetail("");
+    setError("");
+
+    if (!selectedCourse) {
+      setSelectedCourse({
+        course_name: cleanTopic,
+        category: "Learning Path",
+        difficulty_level: "All Levels",
+      });
+    }
+
+    fetchYouTubeVideos(cleanTopic, "");
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userGoal: `Provide an in-depth roadmap, key concepts, practical projects, and recommended courses for: "${cleanTopic}".`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to load detailed exploration.");
       }
+      setExploreDetail(data.recommendation || "");
+    } catch (err) {
+      setExploreDetail(
+        err.message || "Could not fetch extra details right now."
+      );
+    } finally {
+      setExploreLoading(false);
+    }
+  }
 
-      persistSessionUser({
-        name: newUserRecord.name,
-        contact: newUserRecord.contact,
-        userId: newUserRecord.userId,
-        uniquePassword: newUserRecord.password,
+  async function handleRecommend(e, overrideGoal = null) {
+    if (e && e.preventDefault) e.preventDefault();
+    setError("");
+    setCopied(false);
+
+    const trimmedGoal = (
+      typeof overrideGoal === "string" ? overrideGoal : userGoal
+    ).trim();
+    if (!trimmedGoal) {
+      setError("Please enter your learning goal first.");
+      return;
+    }
+    if (trimmedGoal.length > MAX_GOAL_CHARS) {
+      setError(`Learning goal must be ${MAX_GOAL_CHARS} characters or fewer.`);
+      return;
+    }
+
+    setLoading(true);
+    setRecommendation("");
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userGoal: trimmedGoal }),
       });
 
-      setAuthMessage(
-        `Account created! User ID: ${newUserRecord.userId} | Password: ${newUserRecord.password}`
-      );
-      setAuthModalMode(null);
-      setAuthName("");
-      setAuthContact("");
-      setAuthPassword("");
-      setOtpInput("");
-      setOtpSent(false);
-      setOtpVerified(false);
-      setGeneratedOtp("");
-      setError("");
-      setTimeout(() => setAuthMessage(""), 5000);
-      return;
-    }
-
-    // LOG IN (Existing User via OTP OR Unique Password)
-    const matchedUser = registeredUsers.find(
-      (u) =>
-        u.contact === cleanContact ||
-        u.userId.toLowerCase() === cleanContact.toLowerCase()
-    );
-
-    if (authMethod === "otp") {
-      if (!otpVerified) {
-        setError("Please send and verify your 6-digit OTP to log in.");
-        return;
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Something went wrong");
       }
 
-      const userData = matchedUser
-        ? {
-            name: matchedUser.name,
-            contact: matchedUser.contact,
-            userId: matchedUser.userId,
-          }
-        : {
-            name: cleanContact.split("@")[0] || "OTP Learner",
-            contact: cleanContact,
-            userId: generateUniqueUserId(cleanContact),
-          };
-
-      persistSessionUser(userData);
-      setAuthMessage(`Logged in via OTP as ${userData.name} (${userData.userId}).`);
-      setAuthModalMode(null);
-      setAuthContact("");
-      setAuthPassword("");
-      setOtpInput("");
-      setOtpSent(false);
-      setOtpVerified(false);
-      setGeneratedOtp("");
-      setError("");
-      setTimeout(() => setAuthMessage(""), 3500);
-      return;
+      setRecommendation(data.recommendation || "No recommendation returned.");
+    } catch (err) {
+      setError(err.message || "Failed to connect to server.");
+    } finally {
+      setLoading(false);
     }
+  }
 
-    // Password Login
-    const pwd = authPassword.trim();
-    if (!pwd) {
-      setError("Please enter your unique password.");
-      return;
-    }
+  function handleCopy() {
+    if (!recommendation) return;
+    navigator.clipboard?.writeText(recommendation);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
 
-    if (matchedUser) {
-      if (matchedUser.password !== pwd) {
-        setError("Incorrect unique password for this account.");
-        return;
-      }
-      persistSessionUser({
-        name: matchedUser.name,
-        contact: matchedUser.contact,
-        userId: matchedUser.userId,
-      });
-      setAuthMessage(
-        `Logged in as ${matchedUser.name} (${matchedUser.userId}).`
-      );
-    } else {
-      // Allow direct first-time login if no prior record exists, assigning a unique User ID
-      const userData = {
-        name: cleanContact.split("@")[0] || "Learner",
-        contact: cleanContact,
-        userId: generateUniqueUserId(cleanContact),
-      };
-      persistSessionUser(userData);
-      setAuthMessage(`Logged in as ${userData.name} (${userData.userId}).`);
-    }
-
-    setAuthModalMode(null);
-    setAuthName("");
-    setAuthContact("");
-    setAuthPassword("");
-    setError("");
-    setTimeout(() => setAuthMessage(""), 3500);
-  };
-
-  const handleSignOut = () => {
-    setCurrentUser(null);
-    setMenuOpen(false);
-    try {
-      localStorage.removeItem("corsathi_user");
-    } catch {
-      // Ignore storage restrictions
-    }
-    setAuthMessage("Signed out.");
-    setTimeout(() => setAuthMessage(""), 2500);
-  };
-
-  const handleVoiceToggle = () => {
-    setError("");
+  function handleToggleVoiceInput() {
     const SpeechRecognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
       setError(
-        "Voice-to-text is not supported in this browser. Try Chrome or type your goal."
+        "Voice-to-text is not supported in this browser. Please type your learning goal."
       );
       return;
     }
@@ -1066,383 +1026,376 @@ export default function App() {
       return;
     }
 
+    setError("");
     const recognition = new SpeechRecognition();
     recognition.lang = "en-IN";
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
-    recognition.onstart = () => setListening(true);
-    recognition.onend = () => setListening(false);
+    recognition.onstart = () => {
+      setListening(true);
+    };
+
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i += 1) {
+        transcript += event.results[i][0].transcript;
+      }
+      setUserGoal(transcript.slice(0, MAX_GOAL_CHARS));
+    };
+
     recognition.onerror = () => {
       setListening(false);
       setError("Could not capture voice. Please check microphone permission.");
     };
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || "";
-      if (transcript) {
-        const trimmed = transcript.slice(0, MAX_GOAL_CHARS);
-        setUserGoal(trimmed);
-      }
+
+    recognition.onend = () => {
+      setListening(false);
     };
 
     recognitionRef.current = recognition;
-    try {
-      recognition.start();
-    } catch {
-      setListening(false);
-      setError("Unable to start voice recognition.");
-    }
-  };
+    recognition.start();
+  }
 
-  const handlePictureSelect = (e) => {
+  function handleImageSelect(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setError("");
-
-    if (pickedImage?.previewUrl) {
-      URL.revokeObjectURL(pickedImage.previewUrl);
-    }
-
-    const previewUrl = URL.createObjectURL(file);
-    setPickedImage({ name: file.name, previewUrl });
-
-    const cleanedName = file.name
-      .replace(/\.[^/.]+$/, "")
-      .replace(/[_-]+/g, " ")
-      .replace(/\b(img|image|photo|screenshot|pic|scan|whatsapp|fb)\b/gi, "")
-      .trim();
-
-    if (cleanedName.length >= 2 && !userGoal.trim()) {
-      setUserGoal(cleanedName.slice(0, MAX_GOAL_CHARS));
-    }
-  };
-
-  const clearPickedImage = () => {
-    if (pickedImage?.previewUrl) {
-      URL.revokeObjectURL(pickedImage.previewUrl);
-    }
-    setPickedImage(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  };
-
-  const fetchRecommendation = async (goalText) => {
-    const cleanGoal = goalText.trim();
-    const imagePrompt = pickedImage
-      ? `The user attached a picture named "${pickedImage.name}" for course/topic discovery.${
-          cleanGoal ? ` Focus topic/goal: ${cleanGoal}` : ""
-        }`
-      : "";
-    const finalQuery = cleanGoal || imagePrompt;
 
     setError("");
-    setRecommendation("");
-    setCopied(false);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const baseName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ");
+      setPickedImage({
+        name: file.name,
+        previewUrl: String(reader.result || ""),
+      });
+      if (!userGoal.trim() && baseName.trim()) {
+        setUserGoal(`Learn about ${baseName.trim()}`.slice(0, MAX_GOAL_CHARS));
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
-    if (!finalQuery) {
-      setError("Please enter a learning goal, speak with mic, or pick a picture.");
+  function openAuthModal(mode, method = "password") {
+    setMenuOpen(false);
+    setAuthModalMode(mode);
+    setAuthMethod(method);
+    setAuthName("");
+    setAuthContact("");
+    setAuthPassword("");
+    setOtpInput("");
+    setGeneratedOtp("");
+    setOtpSent(false);
+    setOtpVerified(false);
+    setAuthMessage("");
+    setError("");
+  }
+
+  function handleSocialAuth(provider) {
+    const normalizedId = `${provider.toLowerCase()}_learner`;
+    const existing = registeredUsers.find(
+      (u) => u.contact === normalizedId || u.userId === normalizedId
+    );
+    const userRecord = existing || {
+      userId: generateUniqueUserId(provider),
+      name: `${provider} User`,
+      contact: normalizedId,
+      password: generateUniquePassword(provider),
+      provider,
+    };
+
+    if (!existing) {
+      setRegisteredUsers((prev) => [...prev, userRecord]);
+    }
+
+    setCurrentUser({
+      userId: userRecord.userId,
+      name: userRecord.name,
+      contact: userRecord.contact,
+      provider,
+    });
+    setAuthModalMode(null);
+    setAuthMessage(`Signed in with ${provider}. Unique ID: ${userRecord.userId}`);
+  }
+
+  // Connected to backend POST /api/auth/send-otp
+  async function handleSendOtp() {
+    const cleanContact = normalizeContact(authContact);
+    if (!cleanContact) {
+      setAuthMessage("Please enter your email address or phone number first.");
       return;
     }
 
-    if (finalQuery.length > MAX_GOAL_CHARS && !pickedImage) {
-      setError(`Goal must be ${MAX_GOAL_CHARS} characters or fewer.`);
-      return;
-    }
-
-    setLoading(true);
+    setAuthMessage("Sending OTP...");
     try {
-      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+      const res = await fetch(`${API_BASE_URL}/api/auth/send-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userGoal: finalQuery.slice(0, MAX_GOAL_CHARS) }),
+        body: JSON.stringify({ contact: cleanContact }),
       });
-
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not fetch recommendation.");
-      } else {
-        setRecommendation(data.recommendation || "");
+        throw new Error(data.error || "Failed to send OTP.");
       }
-    } catch {
-      setError("Network error while reaching the API.");
-    } finally {
-      setLoading(false);
+
+      setGeneratedOtp("");
+      setOtpSent(true);
+      setOtpVerified(false);
+      setAuthMessage(data.message || `OTP sent to ${cleanContact}.`);
+    } catch (err) {
+      setAuthMessage(err.message || "Could not send OTP.");
     }
-  };
+  }
 
-  const loadYouTubeRecommendations = async (courseName, category) => {
-    const fallbackLinks = buildYouTubeSearchLinks(courseName, category);
-
-    if (!YOUTUBE_API_KEY) {
-      setYtVideos(fallbackLinks);
+  // Connected to backend POST /api/auth/verify-otp
+  async function handleVerifyOtp() {
+    const cleanContact = normalizeContact(authContact);
+    if (!otpInput.trim()) {
+      setAuthMessage("Please enter the OTP sent to your email or phone.");
       return;
     }
 
-    setYtLoading(true);
+    setAuthMessage("Verifying OTP...");
     try {
-      const q = encodeURIComponent(`${courseName} ${category || ""} tutorial`);
-      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=4&q=${q}&key=${YOUTUBE_API_KEY}`;
-      const res = await fetch(url);
-      const data = await res.json();
-
-      if (res.ok && Array.isArray(data.items) && data.items.length > 0) {
-        const mapped = data.items
-          .filter((item) => item.id?.videoId)
-          .map((item) => ({
-            id: item.id.videoId,
-            title: item.snippet?.title || courseName,
-            channelTitle: item.snippet?.channelTitle || "YouTube",
-            url: `https://www.youtube.com/watch?v=${item.id.videoId}`,
-            thumbnail:
-              item.snippet?.thumbnails?.medium?.url ||
-              item.snippet?.thumbnails?.default?.url ||
-              null,
-          }));
-        setYtVideos(mapped.length > 0 ? mapped : fallbackLinks);
-      } else {
-        setYtVideos(fallbackLinks);
-      }
-    } catch {
-      setYtVideos(fallbackLinks);
-    } finally {
-      setYtLoading(false);
-    }
-  };
-
-  const populateCourseDetails = async (course, openTab = false) => {
-    if (!course) return;
-    const courseName = getCourseTitle(course);
-    const category = course.category || "General";
-    const level = course.difficulty_level || "All Levels";
-    const desc = course.description || "";
-
-    setSelectedCourse({
-      ...course,
-      displayName: courseName,
-      displayCategory: category,
-      displayLevel: level,
-      displayDesc: desc,
-    });
-
-    const fallbackText = `### ${courseName}\n* **Category:** ${category}\n* **Level:** ${level}\n\n${
-      desc ||
-      "Structured learning module covering core concepts and practical application."
-    }\n\n### Precise Study Breakdown\n1. **Foundations:** Core terminology, setup, and syntax/concepts.\n2. **Hands-On Practice:** Small guided tasks and real examples.\n3. **Mini Project:** Build a practical output to lock in retention.`;
-
-    setCourseOverview(fallbackText);
-    setExploreDetail(fallbackText);
-    loadYouTubeRecommendations(courseName, category);
-
-    if (openTab) {
-      setExploreSource("subject");
-      setActiveTab("explore");
-    }
-
-    setOverviewLoading(true);
-    setExploreLoading(true);
-    try {
-      const prompt = `Provide a precise, structured deep-dive for the subject/course "${courseName}" (Category: ${category}, Level: ${level}). Include: 1) Core Learning Outcomes, 2) Module / Syllabus Breakdown, 3) Prerequisites & Tools, 4) Practical Project Idea, and 5) Common Mistakes to Avoid.`;
-      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+      const res = await fetch(`${API_BASE_URL}/api/auth/verify-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userGoal: prompt }),
+        body: JSON.stringify({
+          contact: cleanContact,
+          otp: otpInput.trim(),
+        }),
       });
       const data = await res.json();
-      if (res.ok && data.recommendation) {
-        setCourseOverview(data.recommendation);
-        setExploreDetail(data.recommendation);
+      if (!res.ok || !data.verified) {
+        throw new Error(data.error || "Invalid OTP. Please check and try again.");
       }
-    } catch {
-      // Keep immediate structured text if request fails
-    } finally {
-      setOverviewLoading(false);
-      setExploreLoading(false);
+
+      const backendUser = data.user || {};
+      const resolvedName =
+        authName.trim() ||
+        backendUser.name ||
+        cleanContact.split("@")[0] ||
+        "Learner";
+      const resolvedUserId =
+        backendUser.userId || generateUniqueUserId(resolvedName || cleanContact);
+      const uniquePassword =
+        authPassword.trim() || generateUniquePassword(cleanContact);
+
+      const userRecord = {
+        userId: resolvedUserId,
+        name: resolvedName,
+        contact: backendUser.contact || cleanContact,
+        password: uniquePassword,
+        verifiedByOtp: true,
+      };
+
+      setRegisteredUsers((prev) => {
+        const filtered = prev.filter((u) => u.contact !== userRecord.contact);
+        return [...filtered, userRecord];
+      });
+      setCurrentUser({
+        userId: userRecord.userId,
+        name: userRecord.name,
+        contact: userRecord.contact,
+      });
+      setOtpVerified(true);
+      setAuthModalMode(null);
+      setAuthMessage(
+        `OTP verified! Logged in as ${userRecord.name} (ID: ${userRecord.userId}).`
+      );
+    } catch (err) {
+      setAuthMessage(err.message || "OTP verification failed.");
     }
-  };
+  }
 
-  const handleCourseClick = async (course) => {
-    await populateCourseDetails(course, false);
-  };
+  // Connected to backend POST /api/auth/register & POST /api/auth/login
+  async function handleAuthSubmit(e) {
+    e.preventDefault();
+    const cleanContact = normalizeContact(authContact);
+    const cleanName = authName.trim();
+    const cleanPassword = authPassword.trim();
 
-  const handleExploreSubject = async (course) => {
-    await populateCourseDetails(course, true);
-  };
-
-  const handleExploreSection = async (sectionKey) => {
-    setExploreSource(sectionKey);
-    setActiveTab("explore");
-
-    if (sectionKey === "subject") {
-      const targetSubject = selectedCourse || activeSlideCourse || courses[0];
-      if (targetSubject) {
-        await populateCourseDetails(targetSubject, true);
-      }
+    if (authMethod === "otp") {
+      await handleVerifyOtp();
       return;
     }
 
-    if (sectionKey === "slideshow" && activeSlideCourse) {
-      await populateCourseDetails(activeSlideCourse, true);
+    if (!cleanContact) {
+      setAuthMessage(
+        authModalMode === "signin"
+          ? "Please enter your email address or phone number."
+          : "Please enter your email, phone number, or unique User ID."
+      );
       return;
     }
 
-    if (sectionKey === "catalog") {
-      const sampleList = filteredCourses.slice(0, 8);
-      const summaryLines = sampleList
-        .map(
-          (c, i) =>
-            `${i + 1}. **${getCourseTitle(c, i)}** (${
-              c.category || "General"
-            } • ${c.difficulty_level || "All Levels"}) — ${
-              c.description || "Structured module"
-            }`
-        )
-        .join("\n");
-
-      const baseCatalogText = `### Catalog Deep-Dive (${filteredCourses.length} matching of ${courses.length} total)\n${
-        courseSearch.trim() ? `* **Active Filter:** "${courseSearch.trim()}"\n` : ""
-      }\n${summaryLines || "No courses available."}`;
-
-      setExploreDetail(baseCatalogText);
-      if (sampleList[0]) {
-        loadYouTubeRecommendations(
-          getCourseTitle(sampleList[0], 0),
-          sampleList[0].category || ""
-        );
+    if (authModalMode === "signin") {
+      if (!cleanName) {
+        setAuthMessage("Please enter your full name to create an account.");
+        return;
       }
 
-      setExploreLoading(true);
+      const passwordToUse =
+        cleanPassword || generateUniquePassword(`${cleanName}${cleanContact}`);
+      if (passwordToUse.length < 6) {
+        setAuthMessage("Password must be at least 6 characters.");
+        return;
+      }
+
+      setAuthMessage("Creating your account...");
       try {
-        const prompt = `Give a precise learning guide for filtering and picking from these courses: ${sampleList
-          .map((c, i) => getCourseTitle(c, i))
-          .join(", ")}. Group them by beginner-to-advanced sequence and suggest how to choose one.`;
-        const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+        const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userGoal: prompt }),
+          body: JSON.stringify({
+            name: cleanName,
+            contact: cleanContact,
+            password: passwordToUse,
+          }),
         });
         const data = await res.json();
-        if (res.ok && data.recommendation) {
-          setExploreDetail(
-            `${baseCatalogText}\n\n### Sequencing & Selection Guide\n${data.recommendation}`
-          );
+        if (!res.ok) {
+          throw new Error(data.error || "Sign in / registration failed.");
         }
-      } catch {
-        // Keep catalog summary
-      } finally {
-        setExploreLoading(false);
+
+        const backendUser = data.user || {};
+        const newUser = {
+          userId: backendUser.userId || generateUniqueUserId(cleanName),
+          name: backendUser.name || cleanName,
+          contact: backendUser.contact || cleanContact,
+          password: passwordToUse,
+        };
+
+        setRegisteredUsers((prev) => {
+          const filtered = prev.filter((u) => u.contact !== newUser.contact);
+          return [...filtered, newUser];
+        });
+        setCurrentUser({
+          userId: newUser.userId,
+          name: newUser.name,
+          contact: newUser.contact,
+        });
+        setAuthModalMode(null);
+        setAuthMessage(
+          `Account created! Unique ID: ${newUser.userId} | Password: ${newUser.password}`
+        );
+      } catch (err) {
+        setAuthMessage(err.message || "Could not create account.");
       }
       return;
     }
 
-    if (sectionKey === "recommendation" && recommendation) {
-      const recDetail = `### Detailed Roadmap Breakdown\n${recommendation}\n\n### Execution Checklist\n* Pick **one** primary course first and complete fundamentals before jumping.\n* Maintain a daily notes + practice log.\n* Build a small project after each milestone.`;
-      setExploreDetail(recDetail);
-      loadYouTubeRecommendations(userGoal || "Python programming", "tutorial");
+    if (!cleanPassword) {
+      setAuthMessage("Please enter your unique password to log in.");
       return;
     }
 
-    const goalText =
-      userGoal.trim() || "Learn Python, Machine Learning, and practical projects";
-    const initialGoalText = `### Goal Deep-Dive: "${goalText}"\n* **Focus Area:** ${goalText}\n* **Step 1:** Clarify target outcome (fundamentals, exam/interview prep, or real project).\n* **Step 2:** Follow a structured beginner-to-intermediate progression.\n* **Step 3:** Validate skills via hands-on exercises.`;
-
-    setExploreDetail(initialGoalText);
-    loadYouTubeRecommendations(goalText, "roadmap tutorial");
-
-    setExploreLoading(true);
+    setAuthMessage("Logging in...");
     try {
-      const prompt = `Create a precise, actionable step-by-step learning plan for the goal: "${goalText}". Include milestones, estimated effort breakdown, recommended sequence, and first hands-on exercise.`;
-      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+      const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userGoal: prompt }),
+        body: JSON.stringify({
+          identifier: cleanContact,
+          password: cleanPassword,
+        }),
       });
       const data = await res.json();
-      if (res.ok && data.recommendation) {
-        setExploreDetail(data.recommendation);
+      if (!res.ok) {
+        throw new Error(data.error || "Invalid credentials or unique password.");
       }
-    } catch {
-      // Keep initial goal breakdown
-    } finally {
-      setExploreLoading(false);
+
+      const backendUser = data.user || {};
+      const loggedInUser = {
+        userId: backendUser.userId || generateUniqueUserId(cleanContact),
+        name: backendUser.name || cleanContact.split("@")[0] || "Learner",
+        contact: backendUser.contact || cleanContact,
+      };
+
+      setCurrentUser(loggedInUser);
+      setAuthModalMode(null);
+      setAuthMessage(
+        `Welcome back, ${loggedInUser.name}! (ID: ${loggedInUser.userId})`
+      );
+    } catch (err) {
+      setAuthMessage(err.message || "Login failed.");
     }
+  }
+
+  function handleLogout() {
+    setCurrentUser(null);
+    setMenuOpen(false);
+    setAuthMessage("You have been logged out.");
+  }
+
+  const activeSlideCourse =
+    courses.length > 0 ? courses[slideIndex % courses.length] : null;
+  const activeSlideTitle = activeSlideCourse
+    ? getCourseTitle(activeSlideCourse, slideIndex % courses.length)
+    : "";
+
+  const pageBackgroundStyle = !bgImageFailed
+    ? {
+        backgroundImage: `linear-gradient(rgba(9, 9, 11, 0.78), rgba(9, 9, 11, 0.86)), url("${BACKGROUND_IMAGE_SRC}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundAttachment: "fixed",
+        backgroundColor: "#09090b",
+        color: "#ffffff",
+      }
+    : {
+        backgroundColor: "#09090b",
+        color: "#ffffff",
+      };
+
+  const goldOutlineBtn = {
+    padding: "8px 14px",
+    fontSize: "13px",
+    fontWeight: 700,
+    borderRadius: "8px",
+    border: "1.5px solid #eab308",
+    background: "rgba(9, 9, 11, 0.85)",
+    color: "#eab308",
+    cursor: "pointer",
   };
 
-  const handlePrevSlide = () => {
-    if (courses.length === 0) return;
-    setSlideIndex((prev) => (prev - 1 + courses.length) % courses.length);
+  const goldSolidBtn = {
+    padding: "9px 16px",
+    fontSize: "13.5px",
+    fontWeight: 800,
+    borderRadius: "8px",
+    border: "1.5px solid #eab308",
+    background: "#eab308",
+    color: "#09090b",
+    cursor: "pointer",
   };
 
-  const handleNextSlide = () => {
-    if (courses.length === 0) return;
-    setSlideIndex((prev) => (prev + 1) % courses.length);
+  const panelStyle = {
+    marginTop: "20px",
+    padding: "16px",
+    borderRadius: "12px",
+    border: "1.5px solid #eab308",
+    background: "rgba(9, 9, 11, 0.72)",
   };
 
-  const handleRecommend = async (e) => {
-    e.preventDefault();
-    await fetchRecommendation(userGoal);
+  const inputStyle = {
+    width: "100%",
+    padding: "10px 12px",
+    fontSize: "14px",
+    borderRadius: "8px",
+    border: "1.5px solid #eab308",
+    background: "rgba(9, 9, 11, 0.85)",
+    color: "#ffffff",
+    boxSizing: "border-box",
+    outline: "none",
   };
-
-  const handleChipClick = async (item) => {
-    const goalText = typeof item === "string" ? item : item.label;
-    setUserGoal(goalText);
-    await fetchRecommendation(goalText);
-  };
-
-  const handleCopy = async () => {
-    if (!recommendation) return;
-    try {
-      await navigator.clipboard.writeText(recommendation);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError("Could not copy recommendation automatically.");
-    }
-  };
-
-  const handleClear = () => {
-    setUserGoal("");
-    setRecommendation("");
-    setError("");
-    setCopied(false);
-    clearPickedImage();
-  };
-
-  const activeSlideName = activeSlideCourse
-    ? getCourseTitle(activeSlideCourse, slideIndex % Math.max(courses.length, 1))
-    : "Course";
-
-  const sectionLabels = {
-    subject: "Subject Deep-Dive",
-    goal: "Goal & Search",
-    recommendation: "Recommended Learning Path",
-    catalog: "Available Courses Catalog",
-    slideshow: "Course Spotlight Slideshow",
-  };
-
-  const activeExploreSubjectTitle =
-    selectedCourse?.displayName ||
-    activeSlideName ||
-    sectionLabels[exploreSource] ||
-    "Precise Details";
 
   return (
     <div
       style={{
         minHeight: "100vh",
-        backgroundColor: "#09090b",
-        backgroundImage: bgImageFailed
-          ? "none"
-          : `linear-gradient(rgba(9, 9, 11, 0.28), rgba(9, 9, 11, 0.42)), url("${BACKGROUND_IMAGE_SRC}")`,
-        backgroundSize: "cover",
-        backgroundPosition: "center top",
-        backgroundRepeat: "no-repeat",
-        backgroundAttachment: "scroll",
-        color: "#ffffff",
-        fontFamily:
-          "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-        padding: "16px 14px 48px",
-        position: "relative",
+        ...pageBackgroundStyle,
+        fontFamily: "system-ui, -apple-system, sans-serif",
       }}
     >
       {!bgImageFailed && (
@@ -1455,2133 +1408,1231 @@ export default function App() {
         />
       )}
 
-      <style>{`
-        * {
-          box-shadow: none !important;
-        }
-        input::placeholder, select option {
-          color: #ffffff;
-          opacity: 0.72;
-          background: #09090b;
-        }
-        .shiny-logo {
-          background: linear-gradient(
-            110deg,
-            #ffffff 0%,
-            #eab308 25%,
-            #ffffff 50%,
-            #eab308 75%,
-            #ffffff 100%
-          );
-          background-size: 200% auto;
-          color: transparent;
-          -webkit-background-clip: text;
-          background-clip: text;
-          animation: shine 4s linear infinite;
-        }
-        @keyframes shine {
-          to {
-            background-position: 200% center;
-          }
-        }
-        @keyframes subjectToggleJiggle {
-          0% {
-            opacity: 0.25;
-            transform: translateY(4px) rotate(-2deg) scale(0.97);
-          }
-          25% {
-            opacity: 1;
-            transform: translateY(-2px) rotate(2.5deg) scale(1.03);
-          }
-          50% {
-            transform: translateY(0) rotate(-2deg) scale(1.01);
-          }
-          75% {
-            transform: translateY(-1px) rotate(1.5deg) scale(1.02);
-          }
-          100% {
-            opacity: 1;
-            transform: translateY(0) rotate(0deg) scale(1);
-          }
-        }
-        .subject-section-toggle {
-          display: inline-block;
-          animation: subjectToggleJiggle 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-      `}</style>
+      <div
+        style={{
+          maxWidth: "820px",
+          margin: "0 auto",
+          padding: "24px 16px 48px",
+          position: "relative",
+        }}
+      >
+        {/* Top Bar: Left Three-Dot Menu + Right Home / Explore Navigation */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            marginBottom: "18px",
+            position: "relative",
+          }}
+        >
+          <div style={{ position: "relative" }}>
+            <button
+              type="button"
+              aria-label="Account and menu options"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              style={{
+                width: "40px",
+                height: "40px",
+                borderRadius: "10px",
+                border: "1.5px solid #eab308",
+                background: menuOpen ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                color: menuOpen ? "#09090b" : "#eab308",
+                fontSize: "20px",
+                fontWeight: 800,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                lineHeight: 1,
+              }}
+            >
+              ⋮
+            </button>
 
-      <div style={{ maxWidth: "780px", margin: "0 auto", position: "relative" }}>
-        {beginParams.isBeginPage ? (
-          /* Dedicated Browser Tab Page Opened When "Let's Begin" Is Tapped */
-          <section
+            {menuOpen && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "46px",
+                  left: 0,
+                  minWidth: "230px",
+                  borderRadius: "12px",
+                  border: "1.5px solid #eab308",
+                  background: "#09090b",
+                  padding: "8px",
+                  zIndex: 30,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                }}
+              >
+                {currentUser ? (
+                  <>
+                    <div
+                      style={{
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid rgba(234, 179, 8, 0.45)",
+                        fontSize: "12.5px",
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, color: "#eab308" }}>
+                        {currentUser.name}
+                      </div>
+                      <div style={{ fontSize: "11.5px", opacity: 0.9 }}>
+                        ID: {currentUser.userId}
+                      </div>
+                      <div style={{ fontSize: "11.5px", opacity: 0.85 }}>
+                        {currentUser.contact}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      style={{
+                        ...goldOutlineBtn,
+                        width: "100%",
+                        textAlign: "left",
+                      }}
+                    >
+                      Log out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal("login", "password")}
+                      style={{
+                        ...goldOutlineBtn,
+                        width: "100%",
+                        textAlign: "left",
+                      }}
+                    >
+                      Log in (Unique Password)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal("signin", "password")}
+                      style={{
+                        ...goldSolidBtn,
+                        width: "100%",
+                        textAlign: "left",
+                      }}
+                    >
+                      Sign in (Create Unique ID)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal("login", "otp")}
+                      style={{
+                        ...goldOutlineBtn,
+                        width: "100%",
+                        textAlign: "left",
+                      }}
+                    >
+                      Verify via Email / Phone OTP
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <button
+              type="button"
+              onClick={() => setActiveTab("home")}
+              style={{
+                ...goldOutlineBtn,
+                background:
+                  activeTab === "home" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                color: activeTab === "home" ? "#09090b" : "#eab308",
+              }}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("explore");
+                if (!selectedCourse && courses.length > 0) {
+                  handleSelectCourse(courses[0], 0);
+                }
+              }}
+              style={{
+                ...goldOutlineBtn,
+                background:
+                  activeTab === "explore" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                color: activeTab === "explore" ? "#09090b" : "#eab308",
+              }}
+            >
+              Explore
+            </button>
+          </div>
+        </div>
+
+        {authMessage && (
+          <div
             style={{
-              background: "rgba(9, 9, 11, 0.92)",
-              color: "#ffffff",
+              marginBottom: "14px",
+              padding: "10px 14px",
+              borderRadius: "10px",
               border: "1.5px solid #eab308",
-              borderRadius: "14px",
-              padding: "20px",
-              marginTop: "12px",
+              background: "rgba(9, 9, 11, 0.85)",
+              fontSize: "13px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "10px",
+            }}
+          >
+            <span>{authMessage}</span>
+            <button
+              type="button"
+              onClick={() => setAuthMessage("")}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "#eab308",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Auth Modal: Log in / Sign in with Email/Phone, OTP & Unique User Password */}
+        {authModalMode && (
+          <div
+            style={{
+              ...panelStyle,
+              marginTop: 0,
+              marginBottom: "20px",
+              background: "rgba(9, 9, 11, 0.94)",
             }}
           >
             <div
               style={{
                 display: "flex",
-                alignItems: "center",
                 justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "12px",
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: "18px", color: "#eab308" }}>
+                {authModalMode === "signin"
+                  ? "Sign in to CorSathi"
+                  : "Log in to CorSathi"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAuthModalMode(null)}
+                style={{
+                  background: "transparent",
+                  border: "1px solid #eab308",
+                  borderRadius: "6px",
+                  color: "#eab308",
+                  padding: "2px 8px",
+                  cursor: "pointer",
+                  fontWeight: 700,
+                }}
+              >
+                Close
+              </button>
+            </div>
+
+            {/* Social Sign-in / Log-in Buttons */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
                 gap: "10px",
-                paddingBottom: "12px",
-                marginBottom: "16px",
-                borderBottom: "1.5px solid #eab308",
+                marginBottom: "12px",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => handleSocialAuth("Google")}
+                style={{
+                  ...goldOutlineBtn,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  color: "#ffffff",
+                }}
+              >
+                <GoogleEmblem />
+                <span>Continue with Google</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSocialAuth("Facebook")}
+                style={{
+                  ...goldOutlineBtn,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  color: "#ffffff",
+                }}
+              >
+                <FacebookEmblem />
+                <span>Continue with Facebook</span>
+              </button>
+            </div>
+
+            {/* Auth Method Switcher: Unique Password vs Email/Phone OTP */}
+            <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMethod("password");
+                  setAuthMessage("");
+                }}
+                style={{
+                  ...goldOutlineBtn,
+                  padding: "6px 12px",
+                  fontSize: "12px",
+                  background:
+                    authMethod === "password"
+                      ? "#eab308"
+                      : "rgba(9, 9, 11, 0.85)",
+                  color: authMethod === "password" ? "#09090b" : "#eab308",
+                }}
+              >
+                Unique Password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMethod("otp");
+                  setAuthMessage("");
+                }}
+                style={{
+                  ...goldOutlineBtn,
+                  padding: "6px 12px",
+                  fontSize: "12px",
+                  background:
+                    authMethod === "otp" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                  color: authMethod === "otp" ? "#09090b" : "#eab308",
+                }}
+              >
+                Email / Phone OTP
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleAuthSubmit}
+              style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+            >
+              {authModalMode === "signin" && (
+                <input
+                  type="text"
+                  value={authName}
+                  onChange={(e) => setAuthName(e.target.value)}
+                  placeholder="Full Name"
+                  style={inputStyle}
+                />
+              )}
+
+              <input
+                type="text"
+                value={authContact}
+                onChange={(e) => setAuthContact(e.target.value)}
+                placeholder={
+                  authMethod === "otp"
+                    ? "Email address or Phone number for OTP"
+                    : authModalMode === "signin"
+                    ? "Email address or Phone number"
+                    : "Email, Phone number, or Unique User ID (e.g. CS-...)"
+                }
+                style={inputStyle}
+              />
+
+              {authMethod === "password" ? (
+                <input
+                  type="password"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder={
+                    authModalMode === "signin"
+                      ? "Create Unique Password (or leave blank to auto-generate)"
+                      : "Enter your Unique Password"
+                  }
+                  style={inputStyle}
+                />
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={handleSendOtp}
+                      style={goldOutlineBtn}
+                    >
+                      {otpSent ? "Resend OTP" : "Send OTP"}
+                    </button>
+                    {otpVerified && (
+                      <span
+                        style={{
+                          fontSize: "12.5px",
+                          color: "#eab308",
+                          alignSelf: "center",
+                          fontWeight: 700,
+                        }}
+                      >
+                        ✓ OTP Verified
+                      </span>
+                    )}
+                  </div>
+
+                  {otpSent && (
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <input
+                        type="text"
+                        value={otpInput}
+                        onChange={(e) => setOtpInput(e.target.value)}
+                        placeholder="Enter 6-digit OTP"
+                        style={{ ...inputStyle, flex: "1 1 180px" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleVerifyOtp}
+                        style={goldOutlineBtn}
+                      >
+                        Verify OTP
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                  marginTop: "4px",
+                }}
+              >
+                <button type="submit" style={goldSolidBtn}>
+                  {authMethod === "otp"
+                    ? "Verify & Continue"
+                    : authModalMode === "signin"
+                    ? "Create Account & Sign in"
+                    : "Log in"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    openAuthModal(
+                      authModalMode === "signin" ? "login" : "signin",
+                      authMethod
+                    )
+                  }
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#eab308",
+                    fontSize: "13px",
+                    textDecoration: "underline",
+                    cursor: "pointer",
+                  }}
+                >
+                  {authModalMode === "signin"
+                    ? "Already have an account? Log in"
+                    : "New to CorSathi? Sign in"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Header with CorSathi Logo + Title */}
+        <div style={{ textAlign: "center", marginBottom: "24px" }}>
+          <CorSathiEmblem
+            imageFailed={logoImageFailed}
+            onImageError={() => setLogoImageFailed(true)}
+          />
+          <h1
+            style={{
+              margin: 0,
+              fontSize: "32px",
+              fontWeight: 800,
+              color: "#eab308",
+              letterSpacing: "-0.02em",
+            }}
+          >
+            CorSathi
+          </h1>
+          <p style={{ margin: "6px 0 0", color: "#ffffff", opacity: 0.9 }}>
+            AI-powered course recommendations tailored to your learning goals.
+          </p>
+        </div>
+
+        {activeTab === "home" ? (
+          <>
+            {/* Goal Input Form with Voice-to-Text & Picture Search */}
+            <form onSubmit={handleRecommend}>
+              <label
+                htmlFor="goal-input"
+                style={{
+                  display: "block",
+                  fontWeight: 600,
+                  marginBottom: "8px",
+                  color: "#eab308",
+                }}
+              >
+                What is your learning goal?
+              </label>
+
+              <div style={{ position: "relative" }}>
+                <textarea
+                  id="goal-input"
+                  rows={3}
+                  value={userGoal}
+                  onChange={(e) =>
+                    setUserGoal(e.target.value.slice(0, MAX_GOAL_CHARS))
+                  }
+                  placeholder="e.g., I want to transition into AI and machine learning in 3 months..."
+                  style={{
+                    width: "100%",
+                    padding: "12px 86px 12px 12px",
+                    fontSize: "15px",
+                    borderRadius: "10px",
+                    border: "1.5px solid #eab308",
+                    background: "rgba(9, 9, 11, 0.78)",
+                    color: "#ffffff",
+                    resize: "vertical",
+                    boxSizing: "border-box",
+                    outline: "none",
+                  }}
+                />
+
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "10px",
+                    right: "10px",
+                    display: "flex",
+                    gap: "6px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={handleToggleVoiceInput}
+                    title={listening ? "Stop voice input" : "Voice to text"}
+                    aria-label={listening ? "Stop voice input" : "Voice to text"}
+                    style={{
+                      width: "34px",
+                      height: "34px",
+                      borderRadius: "8px",
+                      border: "1.5px solid #eab308",
+                      background: listening
+                        ? "#eab308"
+                        : "rgba(9, 9, 11, 0.9)",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <MicIcon active={listening} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Search with picture"
+                    aria-label="Search with picture"
+                    style={{
+                      width: "34px",
+                      height: "34px",
+                      borderRadius: "8px",
+                      border: "1.5px solid #eab308",
+                      background: "rgba(9, 9, 11, 0.9)",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <CameraIcon />
+                  </button>
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageSelect}
+                  style={{ display: "none" }}
+                />
+              </div>
+
+              {pickedImage && (
+                <div
+                  style={{
+                    marginTop: "8px",
+                    padding: "8px 10px",
+                    borderRadius: "8px",
+                    border: "1px solid #eab308",
+                    background: "rgba(9, 9, 11, 0.82)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    fontSize: "12.5px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                    }}
+                  >
+                    {pickedImage.previewUrl && (
+                      <img
+                        src={pickedImage.previewUrl}
+                        alt={pickedImage.name}
+                        style={{
+                          width: "36px",
+                          height: "36px",
+                          objectFit: "cover",
+                          borderRadius: "6px",
+                          border: "1px solid #eab308",
+                        }}
+                      />
+                    )}
+                    <span>Image attached: {pickedImage.name}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPickedImage(null)}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "#eab308",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginTop: "6px",
+                  fontSize: "12.5px",
+                  color: "#ffffff",
+                  opacity: 0.85,
+                }}
+              >
+                <span>
+                  {listening
+                    ? "Listening... speak your learning goal."
+                    : "Tip: Use mic for voice typing or camera to attach a reference image."}
+                </span>
+                <span>
+                  {userGoal.length}/{MAX_GOAL_CHARS}
+                </span>
+              </div>
+
+              {/* Learning Goal & Discovery Section (cycles subjects every 5 seconds) */}
+              <div
+                style={{
+                  marginTop: "12px",
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  border: "1px solid rgba(234, 179, 8, 0.55)",
+                  background: "rgba(9, 9, 11, 0.68)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                    marginBottom: "8px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      color: "#eab308",
+                    }}
+                  >
+                    Learning Goal &amp; Discovery
+                  </span>
+                  <span style={{ fontSize: "11px", opacity: 0.75 }}>
+                    Rotates every 5s
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                  {rotatingQuickGoals.map((goal) => (
+                    <div
+                      key={goal}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "4px 6px 4px 10px",
+                        borderRadius: "999px",
+                        border: "1px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.85)",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserGoal(goal);
+                          handleRecommend(null, goal);
+                        }}
+                        style={{
+                          padding: "2px 4px",
+                          fontSize: "12.5px",
+                          borderRadius: "999px",
+                          border: "none",
+                          background: "transparent",
+                          color: "#ffffff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {goal}
+                      </button>
+                      <ExploreButton
+                        compact
+                        label="Explore"
+                        onClick={() => handleExploreMore(goal, "goal")}
+                      />
+                      <LetsBeginButton
+                        compact
+                        onClick={() => openSubjectInNewBrowserTab(goal)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: "14px",
+                  display: "flex",
+                  gap: "10px",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
+              >
+                <button
+                  type="submit"
+                  disabled={loading}
+                  style={{
+                    padding: "11px 20px",
+                    fontSize: "15px",
+                    fontWeight: 700,
+                    borderRadius: "8px",
+                    border: "1.5px solid #eab308",
+                    background: loading ? "rgba(234, 179, 8, 0.45)" : "#eab308",
+                    color: "#09090b",
+                    cursor: loading ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {loading ? "Finding Best Courses..." : "Get Recommendations"}
+                </button>
+
+                {(userGoal || recommendation || error || pickedImage) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserGoal("");
+                      setRecommendation("");
+                      setError("");
+                      setCopied(false);
+                      setPickedImage(null);
+                    }}
+                    style={goldOutlineBtn}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {/* Error Message */}
+            {error && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: "18px",
+                  padding: "12px 14px",
+                  borderRadius: "8px",
+                  background: "rgba(9, 9, 11, 0.88)",
+                  color: "#eab308",
+                  border: "1.5px solid #eab308",
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            {/* Recommendation Result */}
+            {recommendation && (
+              <div style={panelStyle}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: "10px",
+                    gap: "8px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <h2 style={{ margin: 0, fontSize: "18px", color: "#eab308" }}>
+                    Recommended Courses
+                  </h2>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <ExploreButton
+                      label="Explore"
+                      onClick={() =>
+                        handleExploreMore(
+                          userGoal || "Recommended Learning Path",
+                          "recommendation"
+                        )
+                      }
+                    />
+                    <LetsBeginButton
+                      onClick={() =>
+                        openSubjectInNewBrowserTab(
+                          userGoal || "Recommended Learning Path"
+                        )
+                      }
+                    />
+                    <button type="button" onClick={handleCopy} style={goldOutlineBtn}>
+                      {copied ? "Copied!" : "Copy"}
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ lineHeight: 1.65, color: "#ffffff" }}>
+                  <ReactMarkdown>{recommendation}</ReactMarkdown>
+                </div>
+              </div>
+            )}
+
+            {/* Slideshow Section for All Courses */}
+            {courses.length > 0 && activeSlideCourse && (
+              <div style={panelStyle}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "10px",
+                    marginBottom: "12px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: "18px", color: "#eab308" }}>
+                      Course Spotlight Slideshow
+                    </h2>
+                    <div style={{ fontSize: "12px", opacity: 0.8 }}>
+                      Slide {(slideIndex % courses.length) + 1} of {courses.length}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlideIndex(
+                          (prev) => (prev - 1 + courses.length) % courses.length
+                        )
+                      }
+                      style={goldOutlineBtn}
+                    >
+                      ‹ Prev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlideIndex((prev) => (prev + 1) % courses.length)
+                      }
+                      style={goldOutlineBtn}
+                    >
+                      Next ›
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAutoPlaySlides((prev) => !prev)}
+                      style={goldOutlineBtn}
+                    >
+                      {autoPlaySlides ? "Pause" : "Auto-Play"}
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: "14px",
+                    borderRadius: "10px",
+                    border: "1px solid #eab308",
+                    background: "rgba(9, 9, 11, 0.82)",
+                  }}
+                >
+                  <CourseArtwork
+                    courseName={activeSlideTitle}
+                    category={activeSlideCourse?.category}
+                    level={activeSlideCourse?.difficulty_level}
+                  />
+
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: "10px",
+                      marginTop: "12px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div>
+                      <div
+                        style={{
+                          fontWeight: 800,
+                          fontSize: "16px",
+                          color: "#eab308",
+                        }}
+                      >
+                        {activeSlideTitle}
+                      </div>
+                      <div style={{ fontSize: "12.5px", opacity: 0.85 }}>
+                        {activeSlideCourse?.category || "General"} •{" "}
+                        {activeSlideCourse?.difficulty_level || "All Levels"}
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <ExploreButton
+                        label="Explore"
+                        onClick={() =>
+                          handleSelectCourse(
+                            activeSlideCourse,
+                            slideIndex % courses.length
+                          )
+                        }
+                      />
+                      <LetsBeginButton
+                        onClick={() =>
+                          openSubjectInNewBrowserTab(activeSlideCourse)
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  {activeSlideCourse?.description && (
+                    <p
+                      style={{
+                        margin: "10px 0 0",
+                        fontSize: "13.5px",
+                        lineHeight: 1.55,
+                        color: "#ffffff",
+                        opacity: 0.92,
+                      }}
+                    >
+                      {activeSlideCourse.description}
+                    </p>
+                  )}
+
+                  <TimeToFinishSection
+                    courseName={activeSlideTitle}
+                    category={activeSlideCourse?.category}
+                    level={activeSlideCourse?.difficulty_level}
+                    description={activeSlideCourse?.description}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* All Available Courses Section */}
+            {courses.length > 0 && (
+              <div style={{ marginTop: "28px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "12px",
+                    flexWrap: "wrap",
+                    marginBottom: "12px",
+                  }}
+                >
+                  <h2 style={{ margin: 0, fontSize: "18px", color: "#eab308" }}>
+                    Available Courses ({filteredCourses.length})
+                  </h2>
+                  <input
+                    type="text"
+                    value={courseSearch}
+                    onChange={(e) => setCourseSearch(e.target.value)}
+                    placeholder="Search courses..."
+                    style={{
+                      padding: "8px 12px",
+                      fontSize: "13.5px",
+                      borderRadius: "8px",
+                      border: "1.5px solid #eab308",
+                      minWidth: "210px",
+                      background: "rgba(9, 9, 11, 0.85)",
+                      color: "#ffffff",
+                      outline: "none",
+                    }}
+                  />
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                    gap: "12px",
+                  }}
+                >
+                  {filteredCourses.map((course, idx) => {
+                    const title = getCourseTitle(course, idx);
+                    return (
+                      <div
+                        key={course.id || `${title}-${idx}`}
+                        onClick={() => handleSelectCourse(course, idx)}
+                        style={{
+                          padding: "12px",
+                          border: "1.5px solid #eab308",
+                          borderRadius: "10px",
+                          background: "rgba(9, 9, 11, 0.72)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            gap: "8px",
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, color: "#eab308" }}>
+                            {title}
+                          </div>
+                          <div style={{ display: "flex", gap: "6px" }}>
+                            <ExploreButton
+                              compact
+                              label="Explore"
+                              onClick={() => handleSelectCourse(course, idx)}
+                            />
+                            <LetsBeginButton
+                              compact
+                              onClick={() => openSubjectInNewBrowserTab(course)}
+                            />
+                          </div>
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "12.5px",
+                            color: "#ffffff",
+                            opacity: 0.85,
+                            marginTop: "4px",
+                          }}
+                        >
+                          {course.category || "General"} •{" "}
+                          {course.difficulty_level || "All Levels"}
+                        </div>
+                        {course.description && (
+                          <p
+                            style={{
+                              margin: "8px 0 0",
+                              fontSize: "13px",
+                              color: "#ffffff",
+                              opacity: 0.92,
+                            }}
+                          >
+                            {course.description}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          /* Explore Tab: Subject Guide, Learning Path & YouTube Tutorials */
+          <div style={panelStyle}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "10px",
+                flexWrap: "wrap",
+                marginBottom: "14px",
               }}
             >
               <div>
                 <div
                   style={{
                     fontSize: "11.5px",
-                    fontWeight: 700,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.05em",
                     color: "#eab308",
-                    letterSpacing: "0.04em",
-                  }}
-                >
-                  NEW BROWSER TAB • LET&apos;S BEGIN
-                </div>
-                <h1 style={{ margin: "4px 0 0", fontSize: "1.35rem" }}>
-                  {beginParams.subject}
-                </h1>
-              </div>
-
-              <a
-                href={window.location.pathname}
-                style={{
-                  padding: "7px 12px",
-                  fontSize: "12.5px",
-                  fontWeight: 700,
-                  borderRadius: "8px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
-                  color: "#ffffff",
-                  textDecoration: "none",
-                }}
-              >
-                Home Page
-              </a>
-            </div>
-
-            <div style={{ marginBottom: "16px" }}>
-              <CourseArtwork
-                courseName={beginParams.subject}
-                category={beginParams.category}
-                level={beginParams.level}
-              />
-            </div>
-
-            <TimeToFinishSection
-              courseName={beginParams.subject}
-              category={beginParams.category}
-              level={beginParams.level}
-            />
-
-            <div
-              style={{
-                padding: "14px",
-                borderRadius: "10px",
-                border: "1.5px dashed #eab308",
-                background: "rgba(9, 9, 11, 0.78)",
-                fontSize: "14px",
-                lineHeight: 1.6,
-              }}
-            >
-              <div
-                style={{
-                  fontWeight: 700,
-                  color: "#eab308",
-                  marginBottom: "6px",
-                }}
-              >
-                Subject Workspace Ready
-              </div>
-              <p style={{ margin: 0, opacity: 0.9 }}>
-                Opened in a separate browser tab for{" "}
-                <strong>{beginParams.subject}</strong>. Share what options and
-                content you want inside this tab whenever you&apos;re ready.
-              </p>
-            </div>
-          </section>
-        ) : (
-          <>
-            {/* Top Bar with Three-Dot Settings Button on Top-Left */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                minHeight: "38px",
-                marginBottom: "4px",
-                position: "relative",
-              }}
-            >
-              <div style={{ position: "relative" }}>
-                <button
-                  type="button"
-                  aria-label="Settings menu"
-                  aria-expanded={menuOpen}
-                  onClick={() => setMenuOpen((prev) => !prev)}
-                  style={{
-                    width: "38px",
-                    height: "38px",
-                    borderRadius: "10px",
-                    border: "1.5px solid #eab308",
-                    background: "rgba(9, 9, 11, 0.88)",
-                    color: "#ffffff",
-                    fontSize: "20px",
-                    lineHeight: 1,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                  }}
-                >
-                  ⋮
-                </button>
-
-                {menuOpen && (
-                  <div
-                    role="menu"
-                    style={{
-                      position: "absolute",
-                      top: "44px",
-                      left: 0,
-                      minWidth: "175px",
-                      background: "rgba(9, 9, 11, 0.96)",
-                      border: "1.5px solid #eab308",
-                      borderRadius: "12px",
-                      padding: "6px",
-                      zIndex: 30,
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "4px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        padding: "6px 10px",
-                        fontSize: "11.5px",
-                        color: "#eab308",
-                        fontWeight: 700,
-                        borderBottom: "1px solid #eab308",
-                      }}
-                    >
-                      Settings
-                    </div>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => openAuthModal("login")}
-                      style={{
-                        width: "100%",
-                        textAlign: "left",
-                        padding: "9px 10px",
-                        borderRadius: "8px",
-                        border: "none",
-                        background: "transparent",
-                        color: "#ffffff",
-                        fontSize: "13.5px",
-                        fontWeight: 500,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Log in
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => openAuthModal("signin")}
-                      style={{
-                        width: "100%",
-                        textAlign: "left",
-                        padding: "9px 10px",
-                        borderRadius: "8px",
-                        border: "none",
-                        background: "transparent",
-                        color: "#ffffff",
-                        fontSize: "13.5px",
-                        fontWeight: 500,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Sign in
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={handleSignOut}
-                      style={{
-                        width: "100%",
-                        textAlign: "left",
-                        padding: "9px 10px",
-                        borderRadius: "8px",
-                        border: "none",
-                        background: "transparent",
-                        color: "#ffffff",
-                        fontSize: "13.5px",
-                        fontWeight: 500,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Sign out
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ fontSize: "12px", color: "#ffffff", opacity: 0.85 }}>
-                {currentUser
-                  ? `Account: ${currentUser.name}${
-                      currentUser.userId ? ` (${currentUser.userId})` : ""
-                    }`
-                  : "Guest"}
-              </div>
-            </div>
-
-            {authMessage && (
-              <div
-                style={{
-                  marginBottom: "10px",
-                  padding: "8px 12px",
-                  borderRadius: "10px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.92)",
-                  color: "#ffffff",
-                  fontSize: "12.5px",
-                  textAlign: "center",
-                }}
-              >
-                {authMessage}
-              </div>
-            )}
-
-            {/* Log in / Sign in Modal with Mail/Phone OTP + Unique User Password */}
-            {authModalMode && (
-              <section
-                style={{
-                  background: "rgba(9, 9, 11, 0.92)",
-                  color: "#ffffff",
-                  border: "1.5px solid #eab308",
-                  borderRadius: "14px",
-                  padding: "18px",
-                  marginBottom: "18px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    marginBottom: "12px",
-                  }}
-                >
-                  <div>
-                    <h2
-                      style={{ margin: 0, fontSize: "1.05rem", color: "#ffffff" }}
-                    >
-                      {authModalMode === "signin"
-                        ? "Sign in (New Unique Account)"
-                        : "Log in"}
-                    </h2>
-                    <div
-                      style={{
-                        fontSize: "11.5px",
-                        color: "#eab308",
-                        marginTop: "2px",
-                      }}
-                    >
-                      Mail / Phone OTP + Unique User Password
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setAuthModalMode(null)}
-                    style={{
-                      padding: "5px 10px",
-                      borderRadius: "8px",
-                      border: "1.5px solid #eab308",
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                      fontSize: "12px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Close
-                  </button>
-                </div>
-
-                {/* Auth Method Switcher: Unique Password vs Email/Phone OTP */}
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "8px",
-                    marginBottom: "12px",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMethod("password");
-                      setError("");
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: "8px 10px",
-                      fontSize: "12.5px",
-                      fontWeight: 700,
-                      borderRadius: "8px",
-                      border: "1.5px solid #eab308",
-                      background:
-                        authMethod === "password"
-                          ? "#eab308"
-                          : "rgba(9, 9, 11, 0.88)",
-                      color: authMethod === "password" ? "#09090b" : "#ffffff",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Unique Password
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMethod("otp");
-                      setError("");
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: "8px 10px",
-                      fontSize: "12.5px",
-                      fontWeight: 700,
-                      borderRadius: "8px",
-                      border: "1.5px solid #eab308",
-                      background:
-                        authMethod === "otp"
-                          ? "#eab308"
-                          : "rgba(9, 9, 11, 0.88)",
-                      color: authMethod === "otp" ? "#09090b" : "#ffffff",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Mail / Phone OTP
-                  </button>
-                </div>
-
-                <form
-                  onSubmit={handleAuthSubmit}
-                  style={{ display: "flex", flexDirection: "column", gap: "10px" }}
-                >
-                  {authModalMode === "signin" && (
-                    <input
-                      type="text"
-                      value={authName}
-                      onChange={(e) => setAuthName(e.target.value)}
-                      placeholder="Your full name"
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: "10px 12px",
-                        fontSize: "14px",
-                        borderRadius: "10px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                      }}
-                    />
-                  )}
-
-                  <input
-                    type="text"
-                    value={authContact}
-                    onChange={(e) => {
-                      setAuthContact(e.target.value);
-                      setOtpVerified(false);
-                    }}
-                    placeholder={
-                      authModalMode === "signin"
-                        ? "Email address or mobile number (e.g., name@mail.com or 9876543210)"
-                        : "Email, mobile number, or User ID (e.g., CS-ABC-123456)"
-                    }
-                    style={{
-                      width: "100%",
-                      boxSizing: "border-box",
-                      padding: "10px 12px",
-                      fontSize: "14px",
-                      borderRadius: "10px",
-                      border: "1.5px solid #eab308",
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                    }}
-                  />
-
-                  {authMethod === "otp" ? (
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "8px",
-                      }}
-                    >
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={6}
-                          value={otpInput}
-                          onChange={(e) => setOtpInput(e.target.value)}
-                          placeholder="Enter 6-digit OTP"
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            padding: "10px 12px",
-                            fontSize: "14px",
-                            borderRadius: "10px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#ffffff",
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={handleSendOtp}
-                          style={{
-                            padding: "10px 12px",
-                            fontSize: "12.5px",
-                            fontWeight: 700,
-                            borderRadius: "10px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#eab308",
-                            cursor: "pointer",
-                            flexShrink: 0,
-                          }}
-                        >
-                          {otpSent ? "Resend OTP" : "Send OTP"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleVerifyOtp}
-                          style={{
-                            padding: "10px 12px",
-                            fontSize: "12.5px",
-                            fontWeight: 700,
-                            borderRadius: "10px",
-                            border: "1.5px solid #eab308",
-                            background: otpVerified
-                              ? "#eab308"
-                              : "rgba(9, 9, 11, 0.88)",
-                            color: otpVerified ? "#09090b" : "#ffffff",
-                            cursor: "pointer",
-                            flexShrink: 0,
-                          }}
-                        >
-                          {otpVerified ? "Verified ✓" : "Verify"}
-                        </button>
-                      </div>
-
-                      {otpSent && (
-                        <div
-                          style={{
-                            fontSize: "12px",
-                            color: "#eab308",
-                            padding: "6px 10px",
-                            borderRadius: "8px",
-                            border: "1px dashed #eab308",
-                            background: "rgba(9, 9, 11, 0.75)",
-                          }}
-                        >
-                          OTP sent to <strong>{authContact.trim()}</strong> •
-                          Test OTP: <strong>{generatedOtp}</strong>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", gap: "8px" }}>
-                      <input
-                        type="text"
-                        value={authPassword}
-                        onChange={(e) => setAuthPassword(e.target.value)}
-                        placeholder={
-                          authModalMode === "signin"
-                            ? "Create your unique password (min 6 chars)"
-                            : "Enter your unique password"
-                        }
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          padding: "10px 12px",
-                          fontSize: "14px",
-                          borderRadius: "10px",
-                          border: "1.5px solid #eab308",
-                          background: "rgba(9, 9, 11, 0.88)",
-                          color: "#ffffff",
-                        }}
-                      />
-                      {authModalMode === "signin" && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAuthPassword(
-                              generateUniquePassword(`${authName}${authContact}`)
-                            )
-                          }
-                          style={{
-                            padding: "10px 12px",
-                            fontSize: "12px",
-                            fontWeight: 700,
-                            borderRadius: "10px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#eab308",
-                            cursor: "pointer",
-                            flexShrink: 0,
-                          }}
-                        >
-                          Generate Unique
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    style={{
-                      padding: "10px 14px",
-                      fontSize: "14px",
-                      fontWeight: 800,
-                      borderRadius: "10px",
-                      border: "1.5px solid #eab308",
-                      background: "#eab308",
-                      color: "#09090b",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {authModalMode === "signin"
-                      ? "Create Unique Account & Sign in"
-                      : "Log in"}
-                  </button>
-                </form>
-
-                {/* Social Login Divider & Buttons with Emblems */}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    margin: "14px 0 12px",
-                    fontSize: "12px",
-                    color: "#ffffff",
-                    opacity: 0.75,
-                  }}
-                >
-                  <div style={{ flex: 1, height: "1px", background: "#eab308" }} />
-                  <span>OR</span>
-                  <div style={{ flex: 1, height: "1px", background: "#eab308" }} />
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "9px",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      completeSocialLogin(
-                        "Google",
-                        "Google Learner",
-                        "learner@gmail.com"
-                      )
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "10px 14px",
-                      fontSize: "14px",
-                      fontWeight: 600,
-                      borderRadius: "10px",
-                      border: "1.5px solid #eab308",
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: "10px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <GoogleEmblem />
-                    <span>Continue with Google</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      completeSocialLogin(
-                        "Facebook",
-                        "Facebook Learner",
-                        "learner@facebook.com"
-                      )
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "10px 14px",
-                      fontSize: "14px",
-                      fontWeight: 600,
-                      borderRadius: "10px",
-                      border: "1.5px solid #eab308",
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: "10px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <FacebookEmblem />
-                    <span>Continue with Facebook</span>
-                  </button>
-                </div>
-              </section>
-            )}
-
-            {/* Header */}
-            <header
-              style={{
-                padding: "4px 0 14px",
-                textAlign: "center",
-              }}
-            >
-              <CorSathiEmblem
-                imageFailed={logoImageFailed}
-                onImageError={() => setLogoImageFailed(true)}
-              />
-              <h1
-                className="shiny-logo"
-                style={{
-                  margin: 0,
-                  fontSize: "2.4rem",
-                  fontWeight: 800,
-                  lineHeight: 1.15,
-                  letterSpacing: "0.02em",
-                }}
-              >
-                CorSathi
-              </h1>
-              <p
-                style={{
-                  margin: "6px 0 0",
-                  fontSize: "13.5px",
-                  color: "#ffffff",
-                  opacity: 0.85,
-                  letterSpacing: "0.02em",
-                }}
-              >
-                Your AI based personal course guide
-              </p>
-
-              {/* Tab Switcher: Home vs Explore Only */}
-              <div
-                role="tablist"
-                style={{
-                  display: "inline-flex",
-                  gap: "8px",
-                  marginTop: "14px",
-                  padding: "4px",
-                  borderRadius: "12px",
-                  border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.9)",
-                }}
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === "home"}
-                  onClick={() => setActiveTab("home")}
-                  style={{
-                    padding: "7px 16px",
-                    fontSize: "13px",
                     fontWeight: 700,
-                    borderRadius: "8px",
-                    border: "none",
-                    background: activeTab === "home" ? "#eab308" : "transparent",
-                    color: "#ffffff",
-                    cursor: "pointer",
                   }}
                 >
-                  Home
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === "explore"}
-                  onClick={() => handleExploreSection(exploreSource)}
-                  style={{
-                    padding: "7px 16px",
-                    fontSize: "13px",
-                    fontWeight: 700,
-                    borderRadius: "8px",
-                    border: "none",
-                    background:
-                      activeTab === "explore" ? "#eab308" : "transparent",
-                    color: "#ffffff",
-                    cursor: "pointer",
-                  }}
-                >
-                  Explore
-                </button>
+                  {exploreSource === "goal"
+                    ? "Learning Goal Exploration"
+                    : exploreSource === "recommendation"
+                    ? "Recommendation Deep Dive"
+                    : "Subject Learning Hub"}
+                </div>
+                <h2 style={{ margin: "4px 0 0", fontSize: "22px", color: "#ffffff" }}>
+                  {selectedCourse?.course_name || userGoal || "Explore Subject"}
+                </h2>
               </div>
-            </header>
 
-            {activeTab === "home" ? (
-              <>
-                {/* Goal Input Card */}
-                <section
-                  style={{
-                    background: "rgba(9, 9, 11, 0.88)",
-                    color: "#ffffff",
-                    border: "1.5px solid #eab308",
-                    borderRadius: "14px",
-                    padding: "18px",
-                    marginBottom: "18px",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "8px",
-                      marginBottom: "10px",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: "12.5px",
-                        fontWeight: 700,
-                        color: "#eab308",
-                      }}
-                    >
-                      Learning Goal & Discovery
-                    </span>
-                    <ExploreButton
-                      label="Explore Goal"
-                      onClick={() => handleExploreSection("goal")}
-                    />
-                  </div>
-
-                  <form onSubmit={handleRecommend}>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "10px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          padding: "6px 8px 6px 14px",
-                          borderRadius: "10px",
-                          border: "1.5px solid #eab308",
-                          background: "rgba(9, 9, 11, 0.88)",
-                        }}
-                      >
-                        <input
-                          type="text"
-                          value={userGoal}
-                          maxLength={MAX_GOAL_CHARS}
-                          onChange={(e) => setUserGoal(e.target.value)}
-                          placeholder={
-                            listening
-                              ? "Listening..."
-                              : "e.g., Learn Python, ML, and APIs"
-                          }
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            border: "none",
-                            background: "transparent",
-                            color: "#ffffff",
-                            fontSize: "15px",
-                            padding: "6px 0",
-                            outline: "none",
-                          }}
-                        />
-
-                        <button
-                          type="button"
-                          aria-label={
-                            listening ? "Stop voice input" : "Voice to text search"
-                          }
-                          title={
-                            listening ? "Listening... tap to stop" : "Voice to text"
-                          }
-                          onClick={handleVoiceToggle}
-                          style={{
-                            width: "36px",
-                            height: "36px",
-                            borderRadius: "8px",
-                            border: "1.5px solid #eab308",
-                            background: listening
-                              ? "#eab308"
-                              : "rgba(9, 9, 11, 0.88)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            cursor: "pointer",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <MicIcon active={listening} />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label="Picture search"
-                          title="Search using a picture"
-                          onClick={() => fileInputRef.current?.click()}
-                          style={{
-                            width: "36px",
-                            height: "36px",
-                            borderRadius: "8px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            cursor: "pointer",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <CameraIcon />
-                        </button>
-
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/*"
-                          onChange={handlePictureSelect}
-                          style={{ display: "none" }}
-                        />
-                      </div>
-
-                      {pickedImage && (
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "10px",
-                            padding: "8px 10px",
-                            borderRadius: "10px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "10px",
-                              minWidth: 0,
-                            }}
-                          >
-                            <img
-                              src={pickedImage.previewUrl}
-                              alt={pickedImage.name}
-                              style={{
-                                width: "44px",
-                                height: "44px",
-                                objectFit: "cover",
-                                borderRadius: "6px",
-                                border: "1px solid #eab308",
-                                flexShrink: 0,
-                              }}
-                            />
-                            <span
-                              style={{
-                                fontSize: "12.5px",
-                                color: "#ffffff",
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {pickedImage.name}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={clearPickedImage}
-                            style={{
-                              padding: "4px 9px",
-                              fontSize: "12px",
-                              borderRadius: "6px",
-                              border: "1px solid #eab308",
-                              background: "rgba(9, 9, 11, 0.88)",
-                              color: "#ffffff",
-                              cursor: "pointer",
-                              flexShrink: 0,
-                            }}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      )}
-
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          fontSize: "12px",
-                          color: "#ffffff",
-                        }}
-                      >
-                        <span>
-                          {listening
-                            ? "Speak your topic or course goal..."
-                            : "Tip: Tap mic for voice or camera for picture search"}
-                        </span>
-                        <span>
-                          {userGoal.length}/{MAX_GOAL_CHARS}
-                        </span>
-                      </div>
-
-                      <div style={{ display: "flex", gap: "8px", marginTop: "2px" }}>
-                        <button
-                          type="submit"
-                          disabled={loading}
-                          style={{
-                            flex: 1,
-                            padding: "11px 16px",
-                            fontSize: "15px",
-                            fontWeight: 700,
-                            borderRadius: "10px",
-                            border: "1.5px solid #eab308",
-                            background: "#eab308",
-                            color: "#ffffff",
-                            cursor: loading ? "not-allowed" : "pointer",
-                          }}
-                        >
-                          {loading
-                            ? "Generating Roadmap..."
-                            : "Get Recommendations"}
-                        </button>
-
-                        {(userGoal || recommendation || error || pickedImage) && (
-                          <button
-                            type="button"
-                            disabled={loading}
-                            onClick={handleClear}
-                            style={{
-                              padding: "11px 14px",
-                              fontSize: "14px",
-                              fontWeight: 600,
-                              borderRadius: "10px",
-                              border: "1.5px solid #eab308",
-                              background: "rgba(9, 9, 11, 0.88)",
-                              color: "#ffffff",
-                              cursor: loading ? "not-allowed" : "pointer",
-                            }}
-                          >
-                            Clear
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </form>
-
-                  {/* Rotating Subject Tabs Only Inside This Section (Every 5s Across All Subjects) */}
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: "8px",
-                      marginTop: "14px",
-                    }}
-                  >
-                    {rotatingGoalSubjects.map((item) => (
-                      <button
-                        key={`${goalCycleTick}-${item.globalIndex}-${item.label}`}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => handleChipClick(item)}
-                        className="subject-section-toggle"
-                        style={{
-                          padding: "7px 12px",
-                          fontSize: "13px",
-                          fontWeight: 500,
-                          borderRadius: "999px",
-                          border: "1.5px solid #eab308",
-                          background: "rgba(9, 9, 11, 0.88)",
-                          color: "#ffffff",
-                          cursor: loading ? "not-allowed" : "pointer",
-                          textAlign: "left",
-                        }}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {error && (
-                    <div
-                      role="alert"
-                      style={{
-                        marginTop: "14px",
-                        padding: "11px 13px",
-                        borderRadius: "10px",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        border: "1.5px solid #eab308",
-                        color: "#ffffff",
-                        fontSize: "14px",
-                      }}
-                    >
-                      {error}
-                    </div>
-                  )}
-                </section>
-
-                {/* Recommendation Output */}
-                {recommendation && (
-                  <section
-                    style={{
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                      border: "1.5px solid #eab308",
-                      borderRadius: "14px",
-                      padding: "18px",
-                      marginBottom: "20px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "10px",
-                        paddingBottom: "10px",
-                        marginBottom: "12px",
-                        borderBottom: "1.5px solid #eab308",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "13px",
-                          fontWeight: 600,
-                          color: "#ffffff",
-                        }}
-                      >
-                        Recommended Learning Path
-                      </span>
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <ExploreButton
-                          label="Explore"
-                          onClick={() => handleExploreSection("recommendation")}
-                        />
-                        <button
-                          type="button"
-                          onClick={handleCopy}
-                          style={{
-                            padding: "6px 12px",
-                            fontSize: "12.5px",
-                            fontWeight: 600,
-                            borderRadius: "8px",
-                            border: "1.5px solid #eab308",
-                            background: copied
-                              ? "#eab308"
-                              : "rgba(9, 9, 11, 0.88)",
-                            color: "#ffffff",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {copied ? "Copied!" : "Copy"}
-                        </button>
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "14.5px",
-                        lineHeight: 1.65,
-                        overflowX: "auto",
-                        color: "#ffffff",
-                      }}
-                    >
-                      <ReactMarkdown>{recommendation}</ReactMarkdown>
-                    </div>
-                  </section>
-                )}
-
-                {/* Selected Course Detail + YouTube Recommendations */}
-                {selectedCourse && (
-                  <section
-                    style={{
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                      border: "1.5px solid #eab308",
-                      borderRadius: "14px",
-                      padding: "18px",
-                      marginBottom: "20px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "flex-start",
-                        justifyContent: "space-between",
-                        gap: "10px",
-                        paddingBottom: "12px",
-                        marginBottom: "14px",
-                        borderBottom: "1.5px solid #eab308",
-                      }}
-                    >
-                      <div>
-                        <h2
-                          style={{
-                            margin: 0,
-                            fontSize: "1.2rem",
-                            color: "#ffffff",
-                          }}
-                        >
-                          {selectedCourse.displayName}
-                        </h2>
-                        <div
-                          style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: "8px",
-                            marginTop: "8px",
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: "12px",
-                              padding: "3px 10px",
-                              borderRadius: "999px",
-                              border: "1.5px solid #eab308",
-                              color: "#ffffff",
-                            }}
-                          >
-                            {selectedCourse.displayCategory}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: "12px",
-                              padding: "3px 10px",
-                              borderRadius: "999px",
-                              border: "1.5px solid #eab308",
-                              color: "#ffffff",
-                            }}
-                          >
-                            {selectedCourse.displayLevel}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <ExploreButton
-                          label="Explore Tab"
-                          onClick={() => handleExploreSubject(selectedCourse)}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCourse(null)}
-                          style={{
-                            padding: "6px 12px",
-                            fontSize: "12.5px",
-                            fontWeight: 600,
-                            borderRadius: "8px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#ffffff",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Close
-                        </button>
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        fontSize: "14.5px",
-                        lineHeight: 1.65,
-                        color: "#ffffff",
-                        marginBottom: "14px",
-                      }}
-                    >
-                      {overviewLoading && (
-                        <p
-                          style={{
-                            margin: "0 0 8px",
-                            fontSize: "12.5px",
-                            opacity: 0.8,
-                          }}
-                        >
-                          Loading detailed AI overview...
-                        </p>
-                      )}
-                      <ReactMarkdown>{courseOverview}</ReactMarkdown>
-                    </div>
-
-                    <TimeToFinishSection
-                      courseName={selectedCourse.displayName}
-                      category={selectedCourse.displayCategory}
-                      level={selectedCourse.displayLevel}
-                      description={selectedCourse.displayDesc}
-                    />
-
-                    {/* Subject Action: Opens Let's Begin in a New Browser Tab */}
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "flex-end",
-                        padding: "6px 0 14px",
-                      }}
-                    >
-                      <LetsBeginButton
-                        onClick={() => openSubjectInNewBrowserTab(selectedCourse)}
-                      />
-                    </div>
-
-                    <div
-                      style={{
-                        borderTop: "1.5px solid #eab308",
-                        paddingTop: "14px",
-                      }}
-                    >
-                      <h3
-                        style={{
-                          margin: "0 0 10px",
-                          fontSize: "1rem",
-                          color: "#ffffff",
-                        }}
-                      >
-                        YouTube Recommendations
-                      </h3>
-
-                      {ytLoading ? (
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "13.5px",
-                            color: "#ffffff",
-                          }}
-                        >
-                          Fetching YouTube videos...
-                        </p>
-                      ) : (
-                        <div
-                          style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: "10px",
-                          }}
-                        >
-                          {ytVideos.map((vid) => (
-                            <a
-                              key={vid.id}
-                              href={vid.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "12px",
-                                padding: "10px 12px",
-                                borderRadius: "10px",
-                                border: "1.5px solid #eab308",
-                                background: "rgba(9, 9, 11, 0.88)",
-                                color: "#ffffff",
-                                textDecoration: "none",
-                              }}
-                            >
-                              {vid.thumbnail && (
-                                <img
-                                  src={vid.thumbnail}
-                                  alt={vid.title}
-                                  style={{
-                                    width: "96px",
-                                    height: "54px",
-                                    objectFit: "cover",
-                                    borderRadius: "6px",
-                                    border: "1px solid #eab308",
-                                    flexShrink: 0,
-                                  }}
-                                />
-                              )}
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div
-                                  style={{
-                                    fontWeight: 700,
-                                    fontSize: "13.5px",
-                                    color: "#ffffff",
-                                  }}
-                                >
-                                  {vid.title}
-                                </div>
-                                <div
-                                  style={{
-                                    fontSize: "12px",
-                                    color: "#ffffff",
-                                    opacity: 0.8,
-                                    marginTop: "3px",
-                                  }}
-                                >
-                                  {vid.channelTitle} • Watch on YouTube
-                                </div>
-                              </div>
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                )}
-
-                {/* Courses Catalog */}
-                {courses.length > 0 && (
-                  <section
-                    style={{
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                      border: "1.5px solid #eab308",
-                      borderRadius: "14px",
-                      padding: "18px",
-                      marginBottom: "18px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "8px",
-                        marginBottom: "12px",
-                      }}
-                    >
-                      <h2
-                        style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}
-                      >
-                        Available Courses
-                      </h2>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                        }}
-                      >
-                        <ExploreButton
-                          label="Explore All"
-                          onClick={() => handleExploreSection("catalog")}
-                        />
-                        <span
-                          style={{
-                            fontSize: "12.5px",
-                            fontWeight: 600,
-                            padding: "4px 10px",
-                            borderRadius: "999px",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#ffffff",
-                            border: "1.5px solid #eab308",
-                          }}
-                        >
-                          {filteredCourses.length} / {courses.length}
-                        </span>
-                      </div>
-                    </div>
-
-                    <input
-                      type="text"
-                      value={courseSearch}
-                      onChange={(e) => setCourseSearch(e.target.value)}
-                      placeholder="Search courses (e.g., python, neural, sql)..."
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: "10px 12px",
-                        fontSize: "14.5px",
-                        marginBottom: "14px",
-                        borderRadius: "10px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                      }}
-                    />
-
-                    {filteredCourses.length > 0 ? (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "10px",
-                          maxHeight: "368px",
-                          overflowY: "auto",
-                          paddingRight: "4px",
-                        }}
-                      >
-                        {filteredCourses.map((c, idx) => {
-                          const titleText = getCourseTitle(c, idx);
-                          const est = getSubjectCompletionEstimate(
-                            titleText,
-                            c.category || "General",
-                            c.difficulty_level || "All Levels",
-                            c.description || ""
-                          );
-                          return (
-                            <div
-                              key={c.id || idx}
-                              onClick={() => handleCourseClick(c)}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  handleCourseClick(c);
-                                }
-                              }}
-                              style={{
-                                width: "100%",
-                                boxSizing: "border-box",
-                                textAlign: "left",
-                                padding: "12px 14px",
-                                borderRadius: "10px",
-                                border: "1.5px solid #eab308",
-                                background: "rgba(9, 9, 11, 0.88)",
-                                cursor: "pointer",
-                                color: "#ffffff",
-                                flexShrink: 0,
-                              }}
-                            >
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: "8px",
-                                }}
-                              >
-                                <div
-                                  style={{
-                                    fontWeight: 700,
-                                    fontSize: "14.5px",
-                                    color: "#ffffff",
-                                  }}
-                                >
-                                  {titleText}
-                                </div>
-                                <div
-                                  style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "6px",
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  <LetsBeginButton
-                                    compact
-                                    onClick={() => openSubjectInNewBrowserTab(c)}
-                                  />
-                                  <ExploreButton
-                                    label="Explore"
-                                    compact
-                                    onClick={() => handleExploreSubject(c)}
-                                  />
-                                </div>
-                              </div>
-                              <div
-                                style={{
-                                  marginTop: "5px",
-                                  fontSize: "11.5px",
-                                  color: "#eab308",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Time need to Finish: {est.tentativeLabel}
-                              </div>
-                              {c.description && (
-                                <p
-                                  style={{
-                                    margin: "6px 0 0",
-                                    fontSize: "13.5px",
-                                    color: "#ffffff",
-                                    lineHeight: 1.45,
-                                  }}
-                                >
-                                  {c.description}
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p
-                        style={{
-                          margin: 0,
-                          color: "#ffffff",
-                          fontSize: "14px",
-                        }}
-                      >
-                        No courses match "{courseSearch}".
-                      </p>
-                    )}
-                  </section>
-                )}
-
-                {/* Course Spotlight Slideshow Section in the Lower Area */}
-                {courses.length > 0 && activeSlideCourse && (
-                  <section
-                    style={{
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                      border: "1.5px solid #eab308",
-                      borderRadius: "14px",
-                      padding: "18px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "8px",
-                        marginBottom: "12px",
-                      }}
-                    >
-                      <h2
-                        style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}
-                      >
-                        Course Spotlight Slideshow
-                      </h2>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                        }}
-                      >
-                        <LetsBeginButton
-                          compact
-                          onClick={() =>
-                            openSubjectInNewBrowserTab(activeSlideCourse)
-                          }
-                        />
-                        <ExploreButton
-                          label="Explore"
-                          onClick={() => handleExploreSubject(activeSlideCourse)}
-                        />
-                        <span
-                          style={{
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            padding: "4px 10px",
-                            borderRadius: "999px",
-                            border: "1.5px solid #eab308",
-                            color: "#ffffff",
-                          }}
-                        >
-                          {(slideIndex % courses.length) + 1} / {courses.length}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div
-                      onClick={() => handleCourseClick(activeSlideCourse)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          handleCourseClick(activeSlideCourse);
-                        }
-                      }}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <CourseArtwork
-                        courseName={activeSlideName}
-                        category={activeSlideCourse.category}
-                        level={activeSlideCourse.difficulty_level}
-                      />
-
-                      <TimeToFinishSection
-                        courseName={activeSlideName}
-                        category={activeSlideCourse.category}
-                        level={activeSlideCourse.difficulty_level}
-                        description={activeSlideCourse.description}
-                      />
-
-                      {activeSlideCourse.description && (
-                        <p
-                          style={{
-                            margin: "10px 0 0",
-                            fontSize: "13.5px",
-                            lineHeight: 1.5,
-                            color: "#ffffff",
-                          }}
-                        >
-                          {activeSlideCourse.description}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Slideshow Controls */}
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "8px",
-                        marginTop: "14px",
-                      }}
-                    >
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <button
-                          type="button"
-                          onClick={handlePrevSlide}
-                          style={{
-                            padding: "7px 12px",
-                            fontSize: "12.5px",
-                            fontWeight: 600,
-                            borderRadius: "8px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#ffffff",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Prev
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleNextSlide}
-                          style={{
-                            padding: "7px 12px",
-                            fontSize: "12.5px",
-                            fontWeight: 600,
-                            borderRadius: "8px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#ffffff",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Next
-                        </button>
-                      </div>
-
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <button
-                          type="button"
-                          onClick={() => setAutoPlaySlides((prev) => !prev)}
-                          style={{
-                            padding: "7px 12px",
-                            fontSize: "12.5px",
-                            fontWeight: 600,
-                            borderRadius: "8px",
-                            border: "1.5px solid #eab308",
-                            background: autoPlaySlides
-                              ? "#eab308"
-                              : "rgba(9, 9, 11, 0.88)",
-                            color: "#ffffff",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {autoPlaySlides ? "Pause" : "Auto Play"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleExploreSubject(activeSlideCourse)}
-                          style={{
-                            padding: "7px 12px",
-                            fontSize: "12.5px",
-                            fontWeight: 700,
-                            borderRadius: "8px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#eab308",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Explore
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Quick Course Jump Strip */}
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: "6px",
-                        overflowX: "auto",
-                        marginTop: "12px",
-                        paddingBottom: "4px",
-                      }}
-                    >
-                      {courses.map((c, i) => {
-                        const label = getCourseTitle(c, i);
-                        const isActive = i === slideIndex % courses.length;
-                        return (
-                          <button
-                            key={c.id || i}
-                            type="button"
-                            onClick={() => setSlideIndex(i)}
-                            style={{
-                              padding: "5px 10px",
-                              fontSize: "11.5px",
-                              fontWeight: isActive ? 700 : 500,
-                              borderRadius: "999px",
-                              border: "1.5px solid #eab308",
-                              background: isActive
-                                ? "#eab308"
-                                : "rgba(9, 9, 11, 0.88)",
-                              color: "#ffffff",
-                              whiteSpace: "nowrap",
-                              cursor: "pointer",
-                              flexShrink: 0,
-                            }}
-                          >
-                            {i + 1}. {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
-              </>
-            ) : (
-              /* Dedicated Explore Tab View Available to Every Subject & Section */
-              <section
-                style={{
-                  background: "rgba(9, 9, 11, 0.9)",
-                  color: "#ffffff",
-                  border: "1.5px solid #eab308",
-                  borderRadius: "14px",
-                  padding: "18px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "8px",
-                    paddingBottom: "12px",
-                    marginBottom: "14px",
-                    borderBottom: "1.5px solid #eab308",
-                  }}
-                >
-                  <div>
-                    <div
-                      style={{
-                        fontSize: "11.5px",
-                        fontWeight: 700,
-                        color: "#eab308",
-                      }}
-                    >
-                      EXPLORE TAB • {sectionLabels[exploreSource] || "DEEP-DIVE"}
-                    </div>
-                    <h2 style={{ margin: "3px 0 0", fontSize: "1.2rem" }}>
-                      {activeExploreSubjectTitle}
-                    </h2>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <LetsBeginButton
-                      compact
-                      onClick={() =>
-                        openSubjectInNewBrowserTab(
-                          selectedCourse ||
-                            activeSlideCourse ||
-                            activeExploreSubjectTitle
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("home")}
-                      style={{
-                        padding: "7px 12px",
-                        fontSize: "12.5px",
-                        fontWeight: 700,
-                        borderRadius: "8px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      ← Back to Home
-                    </button>
-                  </div>
-                </div>
-
-                {/* Direct Subject / Course Switcher Inside Explore Tab */}
-                {courses.length > 0 && (
-                  <div style={{ marginBottom: "14px" }}>
-                    <label
-                      htmlFor="explore-subject-select"
-                      style={{
-                        display: "block",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        color: "#eab308",
-                        marginBottom: "6px",
-                      }}
-                    >
-                      Select Any Subject ({courses.length} Available)
-                    </label>
-                    <select
-                      id="explore-subject-select"
-                      value={
-                        selectedCourse
-                          ? String(
-                              courses.findIndex(
-                                (item, idx) =>
-                                  getCourseTitle(item, idx) ===
-                                  selectedCourse.displayName
-                              )
-                            )
-                          : "0"
-                      }
-                      onChange={(e) => {
-                        const idx = Number(e.target.value);
-                        if (courses[idx]) handleExploreSubject(courses[idx]);
-                      }}
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: "10px 12px",
-                        fontSize: "13.5px",
-                        borderRadius: "10px",
-                        border: "1.5px solid #eab308",
-                        background: "rgba(9, 9, 11, 0.95)",
-                        color: "#ffffff",
-                      }}
-                    >
-                      {courses.map((c, i) => (
-                        <option key={c.id || i} value={String(i)}>
-                          {i + 1}. {getCourseTitle(c, i)} (
-                          {c.category || "General"})
-                        </option>
-                      ))}
-                    </select>
-
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: "6px",
-                        overflowX: "auto",
-                        marginTop: "10px",
-                        paddingBottom: "4px",
-                      }}
-                    >
-                      {courses.map((c, i) => {
-                        const titleText = getCourseTitle(c, i);
-                        const isCurrent =
-                          selectedCourse?.displayName === titleText;
-                        return (
-                          <button
-                            key={c.id || i}
-                            type="button"
-                            onClick={() => handleExploreSubject(c)}
-                            style={{
-                              padding: "5px 10px",
-                              fontSize: "11.5px",
-                              fontWeight: isCurrent ? 700 : 500,
-                              borderRadius: "999px",
-                              border: "1.5px solid #eab308",
-                              background: isCurrent
-                                ? "#eab308"
-                                : "rgba(9, 9, 11, 0.88)",
-                              color: "#ffffff",
-                              whiteSpace: "nowrap",
-                              cursor: "pointer",
-                              flexShrink: 0,
-                            }}
-                          >
-                            {titleText}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Section View Switcher */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "8px",
-                    marginBottom: "14px",
-                  }}
-                >
-                  {Object.entries(sectionLabels).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => handleExploreSection(key)}
-                      style={{
-                        padding: "6px 11px",
-                        fontSize: "12px",
-                        fontWeight: exploreSource === key ? 700 : 500,
-                        borderRadius: "999px",
-                        border: "1.5px solid #eab308",
-                        background:
-                          exploreSource === key
-                            ? "#eab308"
-                            : "rgba(9, 9, 11, 0.88)",
-                        color: "#ffffff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {selectedCourse && (
-                  <div style={{ marginBottom: "14px" }}>
-                    <CourseArtwork
-                      courseName={selectedCourse.displayName}
-                      category={selectedCourse.displayCategory}
-                      level={selectedCourse.displayLevel}
-                    />
-                  </div>
-                )}
-
-                <TimeToFinishSection
-                  courseName={
-                    selectedCourse?.displayName || activeExploreSubjectTitle
-                  }
-                  category={
-                    selectedCourse?.displayCategory ||
-                    activeSlideCourse?.category ||
-                    "General"
-                  }
-                  level={
-                    selectedCourse?.displayLevel ||
-                    activeSlideCourse?.difficulty_level ||
-                    "All Levels"
-                  }
-                  description={
-                    selectedCourse?.displayDesc ||
-                    activeSlideCourse?.description ||
-                    ""
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <LetsBeginButton
+                  onClick={() =>
+                    openSubjectInNewBrowserTab(
+                      selectedCourse || userGoal || "Selected Subject"
+                    )
                   }
                 />
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("home")}
+                  style={goldOutlineBtn}
+                >
+                  ← Back to Home
+                </button>
+              </div>
+            </div>
 
+            {selectedCourse && (
+              <>
+                <CourseArtwork
+                  courseName={selectedCourse.course_name}
+                  category={selectedCourse.category}
+                  level={selectedCourse.difficulty_level}
+                />
+                <TimeToFinishSection
+                  courseName={selectedCourse.course_name}
+                  category={selectedCourse.category}
+                  level={selectedCourse.difficulty_level}
+                  description={selectedCourse.description}
+                />
+              </>
+            )}
+
+            {(overviewLoading || exploreLoading) && (
+              <p style={{ color: "#eab308", fontWeight: 600 }}>
+                Loading structured study guide and resources...
+              </p>
+            )}
+
+            {courseOverview && !overviewLoading && (
+              <div style={{ marginTop: "14px", lineHeight: 1.65 }}>
+                <ReactMarkdown>{courseOverview}</ReactMarkdown>
+              </div>
+            )}
+
+            {exploreDetail && !exploreLoading && (
+              <div style={{ marginTop: "14px", lineHeight: 1.65 }}>
+                <ReactMarkdown>{exploreDetail}</ReactMarkdown>
+              </div>
+            )}
+
+            {/* YouTube Tutorials Section */}
+            <div style={{ marginTop: "22px" }}>
+              <h3 style={{ margin: "0 0 10px", fontSize: "16px", color: "#eab308" }}>
+                Related YouTube Tutorials
+              </h3>
+
+              {ytLoading ? (
+                <p style={{ fontSize: "13px", opacity: 0.8 }}>
+                  Finding relevant videos...
+                </p>
+              ) : (
                 <div
                   style={{
-                    fontSize: "14.5px",
-                    lineHeight: 1.65,
-                    color: "#ffffff",
-                    marginBottom: "18px",
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                    gap: "10px",
                   }}
                 >
-                  {exploreLoading && (
-                    <p
+                  {ytVideos.map((vid) => (
+                    <a
+                      key={vid.id}
+                      href={vid.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       style={{
-                        margin: "0 0 8px",
-                        fontSize: "12.5px",
-                        color: "#eab308",
-                      }}
-                    >
-                      Generating precise subject breakdown...
-                    </p>
-                  )}
-                  <ReactMarkdown>
-                    {exploreDetail ||
-                      "Select any subject or section to view precise details here."}
-                  </ReactMarkdown>
-                </div>
-
-                {ytVideos.length > 0 && (
-                  <div
-                    style={{
-                      borderTop: "1.5px solid #eab308",
-                      paddingTop: "14px",
-                    }}
-                  >
-                    <h3
-                      style={{
-                        margin: "0 0 10px",
-                        fontSize: "1rem",
+                        display: "block",
+                        padding: "10px",
+                        borderRadius: "10px",
+                        border: "1px solid #eab308",
+                        background: "rgba(9, 9, 11, 0.82)",
                         color: "#ffffff",
+                        textDecoration: "none",
                       }}
                     >
-                      Recommended Video Resources
-                    </h3>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "10px",
-                      }}
-                    >
-                      {ytVideos.map((vid) => (
-                        <a
-                          key={vid.id}
-                          href={vid.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                      {vid.thumbnail && (
+                        <img
+                          src={vid.thumbnail}
+                          alt={vid.title}
                           style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "12px",
-                            padding: "10px 12px",
-                            borderRadius: "10px",
-                            border: "1.5px solid #eab308",
-                            background: "rgba(9, 9, 11, 0.88)",
-                            color: "#ffffff",
-                            textDecoration: "none",
+                            width: "100%",
+                            height: "110px",
+                            objectFit: "cover",
+                            borderRadius: "6px",
+                            marginBottom: "8px",
                           }}
-                        >
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontWeight: 700,
-                                fontSize: "13.5px",
-                                color: "#ffffff",
-                              }}
-                            >
-                              {vid.title}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: "12px",
-                                color: "#ffffff",
-                                opacity: 0.8,
-                                marginTop: "3px",
-                              }}
-                            >
-                              {vid.channelTitle} • Open on YouTube
-                            </div>
-                          </div>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </section>
-            )}
-          </>
+                        />
+                      )}
+                      <div style={{ fontWeight: 700, fontSize: "13.5px" }}>
+                        {vid.title}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "11.5px",
+                          color: "#eab308",
+                          marginTop: "4px",
+                        }}
+                      >
+                        {vid.channelTitle} ↗
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>
