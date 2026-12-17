@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
 const YOUTUBE_API_KEY = ""; // Optional: add YouTube Data API v3 key for live video results
 const MAX_GOAL_CHARS = 300;
+const LOGO_IMAGE_SRC = "/corsathi-logo.png";
 
 const QUICK_GOALS = [
   "Learn Python",
@@ -11,6 +12,71 @@ const QUICK_GOALS = [
   "Full-stack Web with Node.js",
   "Data Analysis with Pandas & SQL",
 ];
+
+function CorSathiEmblem({ imageFailed, onImageError }) {
+  if (!imageFailed) {
+    return (
+      <img
+        src={LOGO_IMAGE_SRC}
+        alt="CorSathi logo"
+        onError={onImageError}
+        style={{
+          width: "64px",
+          height: "64px",
+          objectFit: "contain",
+          borderRadius: "12px",
+          margin: "0 auto 8px",
+          display: "block",
+        }}
+      />
+    );
+  }
+
+  return (
+    <svg
+      width="60"
+      height="60"
+      viewBox="0 0 100 100"
+      aria-label="CorSathi emblem"
+      style={{ margin: "0 auto 8px", display: "block" }}
+    >
+      <path
+        d="M68 24 A30 30 0 1 0 68 76"
+        fill="none"
+        stroke="#eab308"
+        strokeWidth="9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M58 34 C46 31, 38 38, 44 46 C50 53, 62 56, 56 66 C51 73, 39 72, 34 66"
+        fill="none"
+        stroke="#eab308"
+        strokeWidth="5.5"
+        strokeLinecap="round"
+      />
+      <text
+        x="52"
+        y="40"
+        fill="#eab308"
+        fontSize="13"
+        fontWeight="700"
+        textAnchor="middle"
+      >
+        22
+      </text>
+      <text
+        x="52"
+        y="68"
+        fill="#eab308"
+        fontSize="13"
+        fontWeight="700"
+        textAnchor="middle"
+      >
+        09
+      </text>
+    </svg>
+  );
+}
 
 function GoogleEmblem() {
   return (
@@ -128,6 +194,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [logoImageFailed, setLogoImageFailed] = useState(false);
 
   // Voice-to-text & picture search state
   const [listening, setListening] = useState(false);
@@ -894,6 +961,10 @@ export default function App() {
             textAlign: "center",
           }}
         >
+          <CorSathiEmblem
+            imageFailed={logoImageFailed}
+            onImageError={() => setLogoImageFailed(true)}
+          />
           <h1
             className="shiny-logo"
             style={{
