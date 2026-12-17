@@ -21,6 +21,148 @@ function getCourseTitle(course, idx = 0) {
   );
 }
 
+function hashText(str = "") {
+  let hash = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function getSubjectCompletionEstimate(
+  courseName = "Subject",
+  category = "General",
+  level = "All Levels",
+  description = ""
+) {
+  const seed = hashText(`${courseName}|${category}|${level}|${description}`);
+  const levelLower = String(level || "").toLowerCase();
+  const textLower = `${courseName} ${category} ${description}`.toLowerCase();
+
+  let baseHours = 28;
+  if (levelLower.includes("begin") || levelLower.includes("intro")) {
+    baseHours = 22;
+  } else if (levelLower.includes("inter")) {
+    baseHours = 38;
+  } else if (levelLower.includes("adv") || levelLower.includes("master")) {
+    baseHours = 54;
+  }
+
+  if (
+    textLower.includes("neural") ||
+    textLower.includes("machine learning") ||
+    textLower.includes("full-stack") ||
+    textLower.includes("valuation") ||
+    textLower.includes("architecture") ||
+    textLower.includes("pipeline")
+  ) {
+    baseHours += 10;
+  }
+
+  const uniqueOffset = (seed % 19) - 6; // -6 to +12 hours per subject
+  const totalHours = Math.max(14, Math.min(85, baseHours + uniqueOffset));
+
+  const weeksAt2h = Math.max(1, Math.ceil(totalHours / (2 * 5))); // 5 study days/week at 2h/day
+  const weeksAt3h = Math.max(1, Math.ceil(totalHours / (3 * 5))); // 5 study days/week at 3h/day
+  const daysAt2h = Math.max(5, Math.ceil(totalHours / 2));
+
+  return {
+    totalHours,
+    tentativeLabel: `${totalHours} hrs (approx. ${weeksAt2h}–${Math.max(
+      weeksAt2h,
+      weeksAt2h + 1
+    )} weeks)`,
+    pace1h: `${Math.ceil(totalHours / 5)} weeks @ 1h/day (5d/wk)`,
+    pace2h: `${weeksAt2h} weeks (~${daysAt2h} active days) @ 2h/day`,
+    pace3h: `${weeksAt3h} weeks @ 3h/day (5d/wk)`,
+    note: `Tentative estimate tailored for "${courseName}" (${category || "General"} • ${
+      level || "All Levels"
+    }). Actual pace may vary with practice & projects.`,
+  };
+}
+
+function TimeToFinishSection({ courseName, category, level, description }) {
+  const est = getSubjectCompletionEstimate(
+    courseName,
+    category,
+    level,
+    description
+  );
+
+  return (
+    <div
+      style={{
+        margin: "14px 0",
+        padding: "14px",
+        borderRadius: "10px",
+        border: "1.5px solid #eab308",
+        background: "rgba(9, 9, 11, 0.92)",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "8px",
+          flexWrap: "wrap",
+          marginBottom: "8px",
+        }}
+      >
+        <span
+          style={{
+            fontSize: "13px",
+            fontWeight: 800,
+            color: "#eab308",
+            letterSpacing: "0.02em",
+          }}
+        >
+          Time need to Finish
+        </span>
+        <span
+          style={{
+            fontSize: "12px",
+            fontWeight: 700,
+            padding: "3px 10px",
+            borderRadius: "999px",
+            border: "1.5px solid #eab308",
+            color: "#ffffff",
+            background: "rgba(234, 179, 8, 0.14)",
+          }}
+        >
+          {est.tentativeLabel}
+        </span>
+      </div>
+
+      <div
+        style={{
+          fontSize: "13px",
+          lineHeight: 1.55,
+          color: "#ffffff",
+          display: "flex",
+          flexDirection: "column",
+          gap: "4px",
+        }}
+      >
+        <div>
+          <strong>Estimated Effort:</strong> {est.totalHours} total learning &amp;
+          practice hours
+        </div>
+        <div>
+          <strong>Tentative Completion Pace:</strong> {est.pace2h}
+        </div>
+        <div style={{ fontSize: "12px", opacity: 0.85 }}>
+          • {est.pace1h} &nbsp;|&nbsp; • {est.pace3h}
+        </div>
+        <div style={{ fontSize: "11.5px", opacity: 0.75, marginTop: "4px" }}>
+          {est.note}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function getBeginTabQueryParams() {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -43,7 +185,11 @@ function getBeginTabQueryParams() {
   };
 }
 
-function openSubjectInNewBrowserTab(courseOrTitle, category = "General", level = "All Levels") {
+function openSubjectInNewBrowserTab(
+  courseOrTitle,
+  category = "General",
+  level = "All Levels"
+) {
   const title =
     typeof courseOrTitle === "string"
       ? courseOrTitle
@@ -1060,6 +1206,12 @@ export default function App() {
     slideshow: "Course Spotlight Slideshow",
   };
 
+  const activeExploreSubjectTitle =
+    selectedCourse?.displayName ||
+    activeSlideName ||
+    sectionLabels[exploreSource] ||
+    "Precise Details";
+
   return (
     <div
       style={{
@@ -1208,6 +1360,12 @@ export default function App() {
                 level={beginParams.level}
               />
             </div>
+
+            <TimeToFinishSection
+              courseName={beginParams.subject}
+              category={beginParams.category}
+              level={beginParams.level}
+            />
 
             <div
               style={{
@@ -2168,13 +2326,20 @@ export default function App() {
                       <ReactMarkdown>{courseOverview}</ReactMarkdown>
                     </div>
 
+                    <TimeToFinishSection
+                      courseName={selectedCourse.displayName}
+                      category={selectedCourse.displayCategory}
+                      level={selectedCourse.displayLevel}
+                      description={selectedCourse.displayDesc}
+                    />
+
                     {/* Subject Action: Opens Let's Begin in a New Browser Tab */}
                     <div
                       style={{
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "flex-end",
-                        padding: "10px 0 14px",
+                        padding: "6px 0 14px",
                       }}
                     >
                       <LetsBeginButton
@@ -2361,6 +2526,12 @@ export default function App() {
                       >
                         {filteredCourses.map((c, idx) => {
                           const titleText = getCourseTitle(c, idx);
+                          const est = getSubjectCompletionEstimate(
+                            titleText,
+                            c.category || "General",
+                            c.difficulty_level || "All Levels",
+                            c.description || ""
+                          );
                           return (
                             <div
                               key={c.id || idx}
@@ -2421,6 +2592,16 @@ export default function App() {
                                     onClick={() => handleExploreSubject(c)}
                                   />
                                 </div>
+                              </div>
+                              <div
+                                style={{
+                                  marginTop: "5px",
+                                  fontSize: "11.5px",
+                                  color: "#eab308",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Time need to Finish: {est.tentativeLabel}
                               </div>
                               {c.description && (
                                 <p
@@ -2527,10 +2708,17 @@ export default function App() {
                         level={activeSlideCourse.difficulty_level}
                       />
 
+                      <TimeToFinishSection
+                        courseName={activeSlideName}
+                        category={activeSlideCourse.category}
+                        level={activeSlideCourse.difficulty_level}
+                        description={activeSlideCourse.description}
+                      />
+
                       {activeSlideCourse.description && (
                         <p
                           style={{
-                            margin: "12px 0 0",
+                            margin: "10px 0 0",
                             fontSize: "13.5px",
                             lineHeight: 1.5,
                             color: "#ffffff",
@@ -2698,21 +2886,21 @@ export default function App() {
                       EXPLORE TAB • {sectionLabels[exploreSource] || "DEEP-DIVE"}
                     </div>
                     <h2 style={{ margin: "3px 0 0", fontSize: "1.2rem" }}>
-                      {selectedCourse?.displayName ||
-                        sectionLabels[exploreSource] ||
-                        "Precise Details"}
+                      {activeExploreSubjectTitle}
                     </h2>
                   </div>
 
                   <div style={{ display: "flex", gap: "8px" }}>
-                    {selectedCourse && (
-                      <LetsBeginButton
-                        compact
-                        onClick={() =>
-                          openSubjectInNewBrowserTab(selectedCourse)
-                        }
-                      />
-                    )}
+                    <LetsBeginButton
+                      compact
+                      onClick={() =>
+                        openSubjectInNewBrowserTab(
+                          selectedCourse ||
+                            activeSlideCourse ||
+                            activeExploreSubjectTitle
+                        )
+                      }
+                    />
                     <button
                       type="button"
                       onClick={() => setActiveTab("home")}
@@ -2866,6 +3054,27 @@ export default function App() {
                     />
                   </div>
                 )}
+
+                <TimeToFinishSection
+                  courseName={
+                    selectedCourse?.displayName || activeExploreSubjectTitle
+                  }
+                  category={
+                    selectedCourse?.displayCategory ||
+                    activeSlideCourse?.category ||
+                    "General"
+                  }
+                  level={
+                    selectedCourse?.displayLevel ||
+                    activeSlideCourse?.difficulty_level ||
+                    "All Levels"
+                  }
+                  description={
+                    selectedCourse?.displayDesc ||
+                    activeSlideCourse?.description ||
+                    ""
+                  }
+                />
 
                 <div
                   style={{
