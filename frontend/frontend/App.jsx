@@ -16,17 +16,11 @@ export default function App() {
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
   const [courseSearch, setCourseSearch] = useState("");
-  const [statusMsg, setStatusMsg] = useState("Checking API...");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/`)
-      .then((res) => res.json())
-      .then((data) => setStatusMsg(data.status || "API connected"))
-      .catch(() => setStatusMsg("Waking up server or offline"));
-
     fetch(`${API_BASE_URL}/api/courses`)
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
@@ -120,6 +114,9 @@ export default function App() {
       }}
     >
       <style>{`
+        * {
+          box-shadow: none !important;
+        }
         input::placeholder {
           color: #ffffff;
           opacity: 0.72;
@@ -138,51 +135,17 @@ export default function App() {
             marginBottom: "16px",
           }}
         >
-          <div
+          <h1
             style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "10px",
+              margin: 0,
+              fontSize: "1.55rem",
+              lineHeight: 1.25,
+              letterSpacing: "-0.02em",
+              color: "#ffffff",
             }}
           >
-            <h1
-              style={{
-                margin: 0,
-                fontSize: "1.55rem",
-                lineHeight: 1.25,
-                letterSpacing: "-0.02em",
-                color: "#ffffff",
-              }}
-            >
-              AI Course Advisor
-            </h1>
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                fontSize: "12.5px",
-                fontWeight: 600,
-                padding: "5px 10px",
-                borderRadius: "999px",
-                background: "#09090b",
-                color: "#ffffff",
-                border: "1.5px solid #eab308",
-              }}
-            >
-              <span
-                style={{
-                  width: "7px",
-                  height: "7px",
-                  borderRadius: "50%",
-                  background: "#eab308",
-                }}
-              />
-              {statusMsg}
-            </span>
-          </div>
+            AI Course Advisor
+          </h1>
           <p
             style={{
               margin: "8px 0 0",
