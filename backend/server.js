@@ -55,14 +55,10 @@ function recommendRateLimit(req, res, next) {
   next();
 }
 
-// 3. Auth & OTP Helpers (Email via Nodemailer + Phone via Twilio + Unique User ID & Password)
+// 3. Auth & OTP Helpers (Neon PostgreSQL + Nodemailer + Twilio + Unique User ID & Password)
 const OTP_SECRET = process.env.OTP_SECRET || 'corsathi_otp_secret_change_me';
 const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_OTP_ATTEMPTS = 5;
-
-const otpStore = new Map();
-const usersByContact = new Map();
-const usersById = new Map();
 
 function normalizeContact(raw = '') {
   const trimmed = String(raw).trim();
@@ -102,7 +98,7 @@ function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(derivedBuf, originalBuf);
 }
 
-function generateUniqueUserId(nameOrContact = '') {
+async function generateUniqueUserId(nameOrContact = '') {
   const prefix =
     String(nameOrContact)
       .replace(/[^a-zA-Z0-9]/g, '')
@@ -111,10 +107,17 @@ function generateUniqueUserId(nameOrContact = '') {
       .padEnd(3, 'X') || 'USR';
 
   let candidate = '';
-  do {
+  let exists = true;
+
+  while (exists) {
     const num = crypto.randomInt(100000, 999999);
     candidate = `CS-${prefix}-${num}`;
-  } while (usersById.has(candidate));
+    const check = await pool.query(
+      'SELECT 1 FROM users WHERE user_id = $1 LIMIT 1',
+      [candidate]
+    );
+    exists = check.rowCount > 0;
+  }
 
   return candidate;
 }
@@ -178,9 +181,16 @@ app.post('/api/auth/send-otp', async (req, res) => {
       });
     }
 
-    const existingRecord = otpStore.get(contact);
     const now = Date.now();
-    if (existingRecord && now - existingRecord.lastSentAt < 25 * 1000) {
+    const existingOtp = await pool.query(
+      'SELECT last_sent_at FROM otp_codes WHERE contact = $1',
+      [contact]
+    );
+
+    if (
+      existingOtp.rowCount > 0 &&
+      now - Number(existingOtp.rows[0].last_sent_at) < 25 * 1000
+    ) {
       return res.status(429).json({
         error: 'Please wait a few seconds before requesting another OTP.',
       });
@@ -188,13 +198,20 @@ app.post('/api/auth/send-otp', async (req, res) => {
 
     const otpCode = String(crypto.randomInt(100000, 999999));
     const channel = await deliverOtp(contact, otpCode);
+    const codeHash = hashOtp(otpCode, contact);
+    const expiresAt = now + OTP_TTL_MS;
 
-    otpStore.set(contact, {
-      codeHash: hashOtp(otpCode, contact),
-      expiresAt: now + OTP_TTL_MS,
-      attempts: 0,
-      lastSentAt: now,
-    });
+    await pool.query(
+      `INSERT INTO otp_codes (contact, code_hash, expires_at, attempts, last_sent_at)
+       VALUES ($1, $2, $3, 0, $4)
+       ON CONFLICT (contact)
+       DO UPDATE SET
+         code_hash = EXCLUDED.code_hash,
+         expires_at = EXCLUDED.expires_at,
+         attempts = 0,
+         last_sent_at = EXCLUDED.last_sent_at`,
+      [contact, codeHash, expiresAt, now]
+    );
 
     return res.json({
       message: `OTP sent via ${channel} to ${contact}.`,
@@ -209,127 +226,178 @@ app.post('/api/auth/send-otp', async (req, res) => {
 });
 
 // Verify OTP
-app.post('/api/auth/verify-otp', (req, res) => {
-  const contact = normalizeContact(req.body?.contact || '');
-  const code = String(req.body?.otp || '').trim();
+app.post('/api/auth/verify-otp', async (req, res) => {
+  try {
+    const contact = normalizeContact(req.body?.contact || '');
+    const code = String(req.body?.otp || '').trim();
 
-  const record = otpStore.get(contact);
-  if (!record) {
-    return res.status(400).json({ error: 'No active OTP found. Please send a new OTP.' });
-  }
+    const otpRes = await pool.query(
+      'SELECT code_hash, expires_at, attempts FROM otp_codes WHERE contact = $1',
+      [contact]
+    );
 
-  if (Date.now() > record.expiresAt) {
-    otpStore.delete(contact);
-    return res.status(400).json({ error: 'OTP has expired. Please send a new OTP.' });
-  }
+    if (otpRes.rowCount === 0) {
+      return res.status(400).json({ error: 'No active OTP found. Please send a new OTP.' });
+    }
 
-  if (record.attempts >= MAX_OTP_ATTEMPTS) {
-    otpStore.delete(contact);
-    return res.status(429).json({ error: 'Too many wrong attempts. Request a new OTP.' });
-  }
+    const record = otpRes.rows[0];
+    if (Date.now() > Number(record.expires_at)) {
+      await pool.query('DELETE FROM otp_codes WHERE contact = $1', [contact]);
+      return res.status(400).json({ error: 'OTP has expired. Please send a new OTP.' });
+    }
 
-  record.attempts += 1;
-  const incomingHash = hashOtp(code, contact);
-  const isMatch = crypto.timingSafeEqual(
-    Buffer.from(incomingHash, 'hex'),
-    Buffer.from(record.codeHash, 'hex')
-  );
+    if (Number(record.attempts) >= MAX_OTP_ATTEMPTS) {
+      await pool.query('DELETE FROM otp_codes WHERE contact = $1', [contact]);
+      return res.status(429).json({ error: 'Too many wrong attempts. Request a new OTP.' });
+    }
 
-  if (!isMatch) {
-    return res.status(400).json({ error: 'Invalid OTP.' });
-  }
+    await pool.query(
+      'UPDATE otp_codes SET attempts = attempts + 1 WHERE contact = $1',
+      [contact]
+    );
 
-  otpStore.delete(contact);
+    const incomingHash = hashOtp(code, contact);
+    const isMatch = crypto.timingSafeEqual(
+      Buffer.from(incomingHash, 'hex'),
+      Buffer.from(record.code_hash, 'hex')
+    );
 
-  let user = usersByContact.get(contact);
-  if (!user) {
-    const userId = generateUniqueUserId(contact);
-    user = {
-      userId,
-      name: contact.split('@')[0] || 'Learner',
-      contact,
-      passwordHash: null,
+    if (!isMatch) {
+      return res.status(400).json({ error: 'Invalid OTP.' });
+    }
+
+    await pool.query('DELETE FROM otp_codes WHERE contact = $1', [contact]);
+
+    const userRes = await pool.query(
+      'SELECT user_id, name, contact FROM users WHERE contact = $1',
+      [contact]
+    );
+
+    let user;
+    if (userRes.rowCount === 0) {
+      const userId = await generateUniqueUserId(contact);
+      const defaultName = contact.split('@')[0] || 'Learner';
+      const insertRes = await pool.query(
+        `INSERT INTO users (user_id, name, contact, verified)
+         VALUES ($1, $2, $3, TRUE)
+         RETURNING user_id, name, contact`,
+        [userId, defaultName, contact]
+      );
+      user = insertRes.rows[0];
+    } else {
+      const updRes = await pool.query(
+        `UPDATE users SET verified = TRUE WHERE contact = $1
+         RETURNING user_id, name, contact`,
+        [contact]
+      );
+      user = updRes.rows[0];
+    }
+
+    return res.json({
       verified: true,
-    };
-    usersByContact.set(contact, user);
-    usersById.set(userId, user);
-  } else {
-    user.verified = true;
+      user: {
+        userId: user.user_id,
+        name: user.name,
+        contact: user.contact,
+      },
+    });
+  } catch (err) {
+    console.error('OTP Verify Error:', err);
+    return res.status(500).json({ error: 'OTP verification failed.' });
   }
-
-  return res.json({
-    verified: true,
-    user: {
-      userId: user.userId,
-      name: user.name,
-      contact: user.contact,
-    },
-  });
 });
 
 // Sign In / Register with Unique User ID + Unique Password
-app.post('/api/auth/register', (req, res) => {
-  const name = String(req.body?.name || '').trim();
-  const contact = normalizeContact(req.body?.contact || '');
-  const password = String(req.body?.password || '').trim();
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const contact = normalizeContact(req.body?.contact || '');
+    const password = String(req.body?.password || '').trim();
 
-  if (!name) {
-    return res.status(400).json({ error: 'Name is required.' });
+    if (!name) {
+      return res.status(400).json({ error: 'Name is required.' });
+    }
+    if (!isEmail(contact) && !isPhoneNumber(contact)) {
+      return res.status(400).json({ error: 'Valid email or mobile number is required.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    }
+
+    const existing = await pool.query(
+      'SELECT user_id, verified FROM users WHERE contact = $1',
+      [contact]
+    );
+    const userId =
+      existing.rowCount > 0
+        ? existing.rows[0].user_id
+        : await generateUniqueUserId(name);
+    const verified = existing.rowCount > 0 ? existing.rows[0].verified : false;
+    const passwordHash = hashPassword(password);
+
+    const saved = await pool.query(
+      `INSERT INTO users (user_id, name, contact, password_hash, verified)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (contact)
+       DO UPDATE SET
+         name = EXCLUDED.name,
+         password_hash = EXCLUDED.password_hash
+       RETURNING user_id, name, contact`,
+      [userId, name, contact, passwordHash, verified]
+    );
+
+    const row = saved.rows[0];
+    return res.status(201).json({
+      user: {
+        userId: row.user_id,
+        name: row.name,
+        contact: row.contact,
+      },
+    });
+  } catch (err) {
+    console.error('Register Error:', err);
+    return res.status(500).json({ error: 'Registration failed.' });
   }
-  if (!isEmail(contact) && !isPhoneNumber(contact)) {
-    return res.status(400).json({ error: 'Valid email or mobile number is required.' });
-  }
-  if (password.length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-  }
-
-  const existing = usersByContact.get(contact);
-  const userId = existing?.userId || generateUniqueUserId(name);
-
-  const userRecord = {
-    userId,
-    name,
-    contact,
-    passwordHash: hashPassword(password),
-    verified: existing?.verified || false,
-  };
-
-  usersByContact.set(contact, userRecord);
-  usersById.set(userId, userRecord);
-
-  return res.status(201).json({
-    user: {
-      userId: userRecord.userId,
-      name: userRecord.name,
-      contact: userRecord.contact,
-    },
-  });
 });
 
 // Log In with Email/Phone/UserID + Unique Password
-app.post('/api/auth/login', (req, res) => {
-  const identifier = normalizeContact(req.body?.identifier || '');
-  const password = String(req.body?.password || '').trim();
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const identifier = normalizeContact(req.body?.identifier || '');
+    const password = String(req.body?.password || '').trim();
 
-  if (!identifier || !password) {
-    return res.status(400).json({ error: 'Identifier and password are required.' });
+    if (!identifier || !password) {
+      return res.status(400).json({ error: 'Identifier and password are required.' });
+    }
+
+    const result = await pool.query(
+      `SELECT user_id, name, contact, password_hash
+       FROM users
+       WHERE contact = $1 OR UPPER(user_id) = UPPER($1)
+       LIMIT 1`,
+      [identifier]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(401).json({ error: 'Invalid credentials or unique password.' });
+    }
+
+    const user = result.rows[0];
+    if (!user.password_hash || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({ error: 'Invalid credentials or unique password.' });
+    }
+
+    return res.json({
+      user: {
+        userId: user.user_id,
+        name: user.name,
+        contact: user.contact,
+      },
+    });
+  } catch (err) {
+    console.error('Login Error:', err);
+    return res.status(500).json({ error: 'Login failed.' });
   }
-
-  const user =
-    usersByContact.get(identifier) ||
-    usersById.get(identifier.toUpperCase());
-
-  if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
-    return res.status(401).json({ error: 'Invalid credentials or unique password.' });
-  }
-
-  return res.json({
-    user: {
-      userId: user.userId,
-      name: user.name,
-      contact: user.contact,
-    },
-  });
 });
 
 // Test Route
