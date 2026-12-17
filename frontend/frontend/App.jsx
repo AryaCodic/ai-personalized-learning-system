@@ -15,6 +15,10 @@ const QUICK_GOALS = [
   "Data Analysis with Pandas & SQL",
 ];
 
+function getCourseTitle(course, idx = 0) {
+  return course?.course_name || course?.title || course?.name || `Subject ${idx + 1}`;
+}
+
 function getCourseVisualTheme(category = "", courseName = "") {
   const text = `${category} ${courseName}`.toLowerCase();
 
@@ -208,14 +212,17 @@ function CourseArtwork({ courseName, category, level }) {
   );
 }
 
-function ExploreButton({ label = "Explore", onClick }) {
+function ExploreButton({ label = "Explore", onClick, compact = false }) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
       style={{
-        padding: "5px 11px",
-        fontSize: "12px",
+        padding: compact ? "4px 9px" : "5px 11px",
+        fontSize: compact ? "11.5px" : "12px",
         fontWeight: 700,
         borderRadius: "8px",
         border: "1.5px solid #eab308",
@@ -400,7 +407,7 @@ function buildYouTubeSearchLinks(courseName, category) {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("home"); // "home" | "explore"
-  const [exploreSource, setExploreSource] = useState("slideshow"); // "goal" | "recommendation" | "catalog" | "slideshow"
+  const [exploreSource, setExploreSource] = useState("subject"); // "subject" | "goal" | "recommendation" | "catalog" | "slideshow"
 
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
@@ -734,8 +741,8 @@ export default function App() {
   };
 
   const populateCourseDetails = async (course, openTab = false) => {
-    const courseName =
-      course.course_name || course.title || course.name || "Course";
+    if (!course) return;
+    const courseName = getCourseTitle(course);
     const category = course.category || "General";
     const level = course.difficulty_level || "All Levels";
     const desc = course.description || "";
@@ -758,13 +765,14 @@ export default function App() {
     loadYouTubeRecommendations(courseName, category);
 
     if (openTab) {
+      setExploreSource("subject");
       setActiveTab("explore");
     }
 
     setOverviewLoading(true);
     setExploreLoading(true);
     try {
-      const prompt = `Provide a precise, structured deep-dive for the course "${courseName}" (Category: ${category}, Level: ${level}). Include: 1) Core Learning Outcomes, 2) Week-by-Week / Module Breakdown, 3) Prerequisites & Tools, 4) Practical Project Idea, and 5) Common Mistakes to Avoid.`;
+      const prompt = `Provide a precise, structured deep-dive for the subject/course "${courseName}" (Category: ${category}, Level: ${level}). Include: 1) Core Learning Outcomes, 2) Module / Syllabus Breakdown, 3) Prerequisites & Tools, 4) Practical Project Idea, and 5) Common Mistakes to Avoid.`;
       const res = await fetch(`${API_BASE_URL}/api/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -787,9 +795,21 @@ export default function App() {
     await populateCourseDetails(course, false);
   };
 
+  const handleExploreSubject = async (course) => {
+    await populateCourseDetails(course, true);
+  };
+
   const handleExploreSection = async (sectionKey) => {
     setExploreSource(sectionKey);
     setActiveTab("explore");
+
+    if (sectionKey === "subject") {
+      const targetSubject = selectedCourse || activeSlideCourse || courses[0];
+      if (targetSubject) {
+        await populateCourseDetails(targetSubject, true);
+      }
+      return;
+    }
 
     if (sectionKey === "slideshow" && activeSlideCourse) {
       await populateCourseDetails(activeSlideCourse, true);
@@ -801,7 +821,7 @@ export default function App() {
       const summaryLines = sampleList
         .map(
           (c, i) =>
-            `${i + 1}. **${c.course_name || c.title || c.name || `Course ${i + 1}`}** (${
+            `${i + 1}. **${getCourseTitle(c, i)}** (${
               c.category || "General"
             } • ${c.difficulty_level || "All Levels"}) — ${
               c.description || "Structured module"
@@ -816,7 +836,7 @@ export default function App() {
       setExploreDetail(baseCatalogText);
       if (sampleList[0]) {
         loadYouTubeRecommendations(
-          sampleList[0].course_name || sampleList[0].title || "Course",
+          getCourseTitle(sampleList[0], 0),
           sampleList[0].category || ""
         );
       }
@@ -824,7 +844,7 @@ export default function App() {
       setExploreLoading(true);
       try {
         const prompt = `Give a precise learning guide for filtering and picking from these courses: ${sampleList
-          .map((c) => c.course_name || c.title || c.name)
+          .map((c, i) => getCourseTitle(c, i))
           .join(", ")}. Group them by beginner-to-advanced sequence and suggest how to choose one.`;
         const res = await fetch(`${API_BASE_URL}/api/recommend`, {
           method: "POST",
@@ -833,7 +853,9 @@ export default function App() {
         });
         const data = await res.json();
         if (res.ok && data.recommendation) {
-          setExploreDetail(`${baseCatalogText}\n\n### Sequencing & Selection Guide\n${data.recommendation}`);
+          setExploreDetail(
+            `${baseCatalogText}\n\n### Sequencing & Selection Guide\n${data.recommendation}`
+          );
         }
       } catch {
         // Keep catalog summary
@@ -850,7 +872,6 @@ export default function App() {
       return;
     }
 
-    // Default / "goal" section explore
     const goalText =
       userGoal.trim() || "Learn Python, Machine Learning, and practical projects";
     const initialGoalText = `### Goal Deep-Dive: "${goalText}"\n* **Focus Area:** ${goalText}\n* **Step 1:** Clarify target outcome (fundamentals, exam/interview prep, or real project).\n* **Step 2:** Follow a structured beginner-to-intermediate progression.\n* **Step 3:** Validate skills via hands-on exercises.`;
@@ -917,12 +938,12 @@ export default function App() {
   };
 
   const activeSlideName =
-    activeSlideCourse?.course_name ||
-    activeSlideCourse?.title ||
-    activeSlideCourse?.name ||
-    `Course ${(slideIndex % Math.max(courses.length, 1)) + 1}`;
+    activeSlideCourse
+      ? getCourseTitle(activeSlideCourse, slideIndex % Math.max(courses.length, 1))
+      : "Course";
 
   const sectionLabels = {
+    subject: "Subject Deep-Dive",
     goal: "Goal & Search",
     recommendation: "Recommended Learning Path",
     catalog: "Available Courses Catalog",
@@ -962,9 +983,10 @@ export default function App() {
         * {
           box-shadow: none !important;
         }
-        input::placeholder {
+        input::placeholder, select option {
           color: #ffffff;
           opacity: 0.72;
+          background: #09090b;
         }
         .shiny-logo {
           background: linear-gradient(
@@ -1874,8 +1896,8 @@ export default function App() {
 
                   <div style={{ display: "flex", gap: "8px" }}>
                     <ExploreButton
-                      label="Full Tab"
-                      onClick={() => populateCourseDetails(selectedCourse, true)}
+                      label="Explore Tab"
+                      onClick={() => handleExploreSubject(selectedCourse)}
                     />
                     <button
                       type="button"
@@ -2047,7 +2069,7 @@ export default function App() {
                     }}
                   >
                     <ExploreButton
-                      label="Explore"
+                      label="Explore All"
                       onClick={() => handleExploreSection("catalog")}
                     />
                     <span
@@ -2095,49 +2117,71 @@ export default function App() {
                       paddingRight: "4px",
                     }}
                   >
-                    {filteredCourses.map((c, idx) => (
-                      <button
-                        key={c.id || idx}
-                        type="button"
-                        onClick={() => handleCourseClick(c)}
-                        style={{
-                          width: "100%",
-                          textAlign: "left",
-                          padding: "12px 14px",
-                          borderRadius: "10px",
-                          border: "1.5px solid #eab308",
-                          background: "rgba(9, 9, 11, 0.88)",
-                          cursor: "pointer",
-                          color: "#ffffff",
-                          flexShrink: 0,
-                        }}
-                      >
+                    {filteredCourses.map((c, idx) => {
+                      const titleText = getCourseTitle(c, idx);
+                      return (
                         <div
+                          key={c.id || idx}
+                          onClick={() => handleCourseClick(c)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handleCourseClick(c);
+                            }
+                          }}
                           style={{
-                            fontWeight: 700,
-                            fontSize: "14.5px",
+                            width: "100%",
+                            boxSizing: "border-box",
+                            textAlign: "left",
+                            padding: "12px 14px",
+                            borderRadius: "10px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            cursor: "pointer",
                             color: "#ffffff",
+                            flexShrink: 0,
                           }}
                         >
-                          {c.course_name ||
-                            c.title ||
-                            c.name ||
-                            `Course ${idx + 1}`}
-                        </div>
-                        {c.description && (
-                          <p
+                          <div
                             style={{
-                              margin: "4px 0 0",
-                              fontSize: "13.5px",
-                              color: "#ffffff",
-                              lineHeight: 1.45,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "10px",
                             }}
                           >
-                            {c.description}
-                          </p>
-                        )}
-                      </button>
-                    ))}
+                            <div
+                              style={{
+                                fontWeight: 700,
+                                fontSize: "14.5px",
+                                color: "#ffffff",
+                              }}
+                            >
+                              {titleText}
+                            </div>
+                            <ExploreButton
+                              label="Explore"
+                              compact
+                              onClick={() => handleExploreSubject(c)}
+                            />
+                          </div>
+                          {c.description && (
+                            <p
+                              style={{
+                                margin: "6px 0 0",
+                                fontSize: "13.5px",
+                                color: "#ffffff",
+                                lineHeight: 1.45,
+                              }}
+                            >
+                              {c.description}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p
@@ -2187,7 +2231,7 @@ export default function App() {
                   >
                     <ExploreButton
                       label="Explore"
-                      onClick={() => handleExploreSection("slideshow")}
+                      onClick={() => handleExploreSubject(activeSlideCourse)}
                     />
                     <span
                       style={{
@@ -2302,7 +2346,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleExploreSection("slideshow")}
+                      onClick={() => handleExploreSubject(activeSlideCourse)}
                       style={{
                         padding: "7px 12px",
                         fontSize: "12.5px",
@@ -2330,8 +2374,7 @@ export default function App() {
                   }}
                 >
                   {courses.map((c, i) => {
-                    const label =
-                      c.course_name || c.title || c.name || `#${i + 1}`;
+                    const label = getCourseTitle(c, i);
                     const isActive = i === slideIndex % courses.length;
                     return (
                       <button
@@ -2362,7 +2405,7 @@ export default function App() {
             )}
           </>
         ) : (
-          /* Dedicated Explore Tab View */
+          /* Dedicated Explore Tab View Available to Every Subject & Section */
           <section
             style={{
               background: "rgba(9, 9, 11, 0.9)",
@@ -2418,7 +2461,99 @@ export default function App() {
               </button>
             </div>
 
-            {/* Switch Source Directly Inside Explore Tab */}
+            {/* Direct Subject / Course Switcher Inside Explore Tab */}
+            {courses.length > 0 && (
+              <div style={{ marginBottom: "14px" }}>
+                <label
+                  htmlFor="explore-subject-select"
+                  style={{
+                    display: "block",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Select Any Subject ({courses.length} Available)
+                </label>
+                <select
+                  id="explore-subject-select"
+                  value={
+                    selectedCourse
+                      ? String(
+                          courses.findIndex(
+                            (item, idx) =>
+                              getCourseTitle(item, idx) ===
+                              selectedCourse.displayName
+                          )
+                        )
+                      : "0"
+                  }
+                  onChange={(e) => {
+                    const idx = Number(e.target.value);
+                    if (courses[idx]) handleExploreSubject(courses[idx]);
+                  }}
+                  style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "10px 12px",
+                    fontSize: "13.5px",
+                    borderRadius: "10px",
+                    border: "1.5px solid #eab308",
+                    background: "rgba(9, 9, 11, 0.95)",
+                    color: "#ffffff",
+                  }}
+                >
+                  {courses.map((c, i) => (
+                    <option key={c.id || i} value={String(i)}>
+                      {i + 1}. {getCourseTitle(c, i)} (
+                      {c.category || "General"})
+                    </option>
+                  ))}
+                </select>
+
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "6px",
+                    overflowX: "auto",
+                    marginTop: "10px",
+                    paddingBottom: "4px",
+                  }}
+                >
+                  {courses.map((c, i) => {
+                    const titleText = getCourseTitle(c, i);
+                    const isCurrent =
+                      selectedCourse?.displayName === titleText;
+                    return (
+                      <button
+                        key={c.id || i}
+                        type="button"
+                        onClick={() => handleExploreSubject(c)}
+                        style={{
+                          padding: "5px 10px",
+                          fontSize: "11.5px",
+                          fontWeight: isCurrent ? 700 : 500,
+                          borderRadius: "999px",
+                          border: "1.5px solid #eab308",
+                          background: isCurrent
+                            ? "#eab308"
+                            : "rgba(9, 9, 11, 0.88)",
+                          color: "#ffffff",
+                          whiteSpace: "nowrap",
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {titleText}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Section View Switcher */}
             <div
               style={{
                 display: "flex",
@@ -2477,12 +2612,12 @@ export default function App() {
                     color: "#eab308",
                   }}
                 >
-                  Generating precise breakdown...
+                  Generating precise subject breakdown...
                 </p>
               )}
               <ReactMarkdown>
                 {exploreDetail ||
-                  "Select any section's Explore button to view precise details here."}
+                  "Select any subject or section to view precise details here."}
               </ReactMarkdown>
             </div>
 
