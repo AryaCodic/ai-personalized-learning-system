@@ -56,7 +56,7 @@ For each course, briefly explain why it fits the user's goal. Return the respons
     `;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: prompt,
     });
 
