@@ -1,474 +1,514 @@
-const express = require('express');
-const cors = require('cors');
-const crypto = require('crypto');
-const nodemailer = require('nodemailer');
-const twilio = require('twilio');
-const { Pool } = require('pg');
-const { GoogleGenAI } = require('@google/genai');
-require('dotenv').config();
+
+import express from "express";
+import cors from "cors";
+import crypto from "crypto";
+import pg from "pg";
+import nodemailer from "nodemailer";
+
+const { Pool } = pg;
 
 const app = express();
+const PORT = process.env.PORT || 10000;
+
 app.use(cors());
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json());
 
-// Request logger for Render logs
-app.use((req, res, next) => {
-  const start = Date.now();
-  res.on('finish', () => {
-    const duration = Date.now() - start;
-    console.log(`${req.method} ${req.originalUrl} -> ${res.statusCode} (${duration}ms)`);
-  });
-  next();
-});
+// Neon PostgreSQL Pool
+const pool = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false },
+    })
+  : null;
 
-// 1. Neon PostgreSQL Connection
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
-
-// 2. Gemini API Connection
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-// Simple in-memory rate limiter (per IP, 1-minute window)
-const rateLimitMap = new Map();
-const WINDOW_MS = 60 * 1000;
-const MAX_REQUESTS_PER_WINDOW = 15;
-
-function recommendRateLimit(req, res, next) {
-  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || 'unknown';
-  const now = Date.now();
-  const entry = rateLimitMap.get(ip);
-
-  if (!entry || now - entry.startTime > WINDOW_MS) {
-    rateLimitMap.set(ip, { startTime: now, count: 1 });
-    return next();
-  }
-
-  if (entry.count >= MAX_REQUESTS_PER_WINDOW) {
-    return res.status(429).json({
-      error: 'Too many recommendation requests. Please wait a moment and try again.',
-    });
-  }
-
-  entry.count += 1;
-  next();
-}
-
-// 3. Auth & OTP Helpers (Neon PostgreSQL + Nodemailer + Twilio + Unique User ID & Password)
-const OTP_SECRET = process.env.OTP_SECRET || 'corsathi_otp_secret_change_me';
-const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const MAX_OTP_ATTEMPTS = 5;
-
-function normalizeContact(raw = '') {
-  const trimmed = String(raw).trim();
-  if (/^\+?\d[\d\s-]{6,15}$/.test(trimmed)) {
-    return trimmed.replace(/[^\d+]/g, '');
-  }
-  return trimmed.toLowerCase();
-}
-
-function isPhoneNumber(contact = '') {
-  return /^\+?\d{8,15}$/.test(contact);
-}
-
-function isEmail(contact = '') {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
-}
-
-function hashOtp(code, contact) {
-  return crypto
-    .createHmac('sha256', OTP_SECRET)
-    .update(`${contact}:${code}`)
-    .digest('hex');
-}
-
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
-function verifyPassword(password, storedHash) {
-  if (!storedHash || !storedHash.includes(':')) return false;
-  const [salt, originalHex] = storedHash.split(':');
-  const derivedBuf = crypto.scryptSync(password, salt, 64);
-  const originalBuf = Buffer.from(originalHex, 'hex');
-  if (derivedBuf.length !== originalBuf.length) return false;
-  return crypto.timingSafeEqual(derivedBuf, originalBuf);
-}
-
-async function generateUniqueUserId(nameOrContact = '') {
-  const prefix =
-    String(nameOrContact)
-      .replace(/[^a-zA-Z0-9]/g, '')
-      .slice(0, 3)
-      .toUpperCase()
-      .padEnd(3, 'X') || 'USR';
-
-  let candidate = '';
-  let exists = true;
-
-  while (exists) {
-    const num = crypto.randomInt(100000, 999999);
-    candidate = `CS-${prefix}-${num}`;
-    const check = await pool.query(
-      'SELECT 1 FROM users WHERE user_id = $1 LIMIT 1',
-      [candidate]
-    );
-    exists = check.rowCount > 0;
-  }
-
-  return candidate;
-}
-
+// Optional Nodemailer SMTP Transporter (fallback if RESEND_API_KEY is not set)
+const smtpPort = Number(process.env.SMTP_PORT || 587);
 const mailTransporter =
   process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS
     ? nodemailer.createTransport({
         host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT || 587),
-        secure: Number(process.env.SMTP_PORT) === 465,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        family: 4,
+        connectionTimeout: 10000,
         auth: {
           user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
+          pass: process.env.SMTP_PASS.replace(/\s+/g, ""),
         },
       })
     : null;
 
-const twilioClient =
-  process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
-    ? twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN)
-    : null;
+const AUTH_SECRET =
+  process.env.AUTH_SECRET || process.env.JWT_SECRET || "corsathi_dev_secret_key";
 
-async function deliverOtp(contact, otpCode) {
-  if (isEmail(contact)) {
-    if (!mailTransporter) {
-      throw new Error('SMTP email service is not configured on the server.');
-    }
-    await mailTransporter.sendMail({
-      from: process.env.MAIL_FROM || process.env.SMTP_USER,
-      to: contact,
-      subject: 'Your CorSathi Verification OTP',
-      text: `Your CorSathi OTP is ${otpCode}. It is valid for 5 minutes.`,
-      html: `<p>Your <strong>CorSathi</strong> verification OTP is <strong style="font-size:18px;">${otpCode}</strong>.</p><p>This code will expire in 5 minutes.</p>`,
-    });
-    return 'email';
+// In-memory OTP store (works alongside DB if needed)
+const otpStore = new Map();
+
+function normalizeIdentifier(value = "") {
+  const trimmed = String(value || "").trim();
+  if (/^\+?\d[\d\s-]{6,15}$/.test(trimmed)) {
+    return trimmed.replace(/[^\d+]/g, "");
   }
-
-  if (isPhoneNumber(contact)) {
-    const formattedPhone = contact.startsWith('+') ? contact : `+91${contact}`;
-    if (!twilioClient || !process.env.TWILIO_FROM_NUMBER) {
-      throw new Error('SMS OTP service (Twilio) is not configured on the server.');
-    }
-    await twilioClient.messages.create({
-      body: `Your CorSathi OTP is ${otpCode}. Valid for 5 minutes.`,
-      from: process.env.TWILIO_FROM_NUMBER,
-      to: formattedPhone,
-    });
-    return 'sms';
-  }
-
-  throw new Error('Please enter a valid email address or mobile number.');
+  return trimmed.toLowerCase();
 }
 
-// Send OTP to Email or Mobile Number
-app.post('/api/auth/send-otp', async (req, res) => {
+function hashOtp(contact, otp) {
+  return crypto
+    .createHmac("sha256", AUTH_SECRET)
+    .update(`${normalizeIdentifier(contact)}:${String(otp).trim()}`)
+    .digest("hex");
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(String(password), salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPasswordHash(password, storedHash) {
+  if (!storedHash || !storedHash.includes(":")) return false;
+  const [salt, keyHex] = storedHash.split(":");
+  const keyBuf = Buffer.from(keyHex, "hex");
+  const derivedBuf = crypto.scryptSync(String(password), salt, 64);
+  if (keyBuf.length !== derivedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, derivedBuf);
+}
+
+function generateUserId(nameOrContact = "USR") {
+  const tag = String(nameOrContact || "USR")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 3)
+    .toUpperCase()
+    .padEnd(3, "X");
+  const randomDigits = crypto.randomInt(100000, 999999);
+  return `CS-${tag}-${randomDigits}`;
+}
+
+async function ensureTables() {
+  if (!pool) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      user_id VARCHAR(50) UNIQUE NOT NULL,
+      name VARCHAR(150) NOT NULL,
+      contact VARCHAR(255) UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS otp_verifications (
+      contact VARCHAR(255) PRIMARY KEY,
+      otp_hash TEXT NOT NULL,
+      expires_at TIMESTAMP NOT NULL,
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+}
+
+async function sendOtpEmail(toEmail, otpCode) {
+  if (process.env.RESEND_API_KEY) {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from:
+          process.env.RESEND_FROM ||
+          process.env.MAIL_FROM ||
+          "CorSathi <onboarding@resend.dev>",
+        to: [toEmail],
+        subject: "Your CorSathi Verification OTP",
+        html: `<p>Your CorSathi verification OTP is <strong>${otpCode}</strong>. This code will expire in 5 minutes.</p>`,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.message || "Resend API failed to send OTP.");
+    }
+    return data;
+  }
+
+  if (!mailTransporter) {
+    throw new Error("Mail transporter is not configured.");
+  }
+
+  return mailTransporter.sendMail({
+    from: process.env.MAIL_FROM || process.env.SMTP_USER,
+    to: toEmail,
+    subject: "Your CorSathi Verification OTP",
+    text: `Your CorSathi verification OTP is ${otpCode}. This code will expire in 5 minutes.`,
+  });
+}
+
+// Health check
+app.get("/api/health", async (_req, res) => {
   try {
-    const contact = normalizeContact(req.body?.contact || '');
-    if (!isEmail(contact) && !isPhoneNumber(contact)) {
-      return res.status(400).json({
-        error: 'Please enter a valid email address or mobile number.',
-      });
+    if (pool) {
+      await pool.query("SELECT 1");
+    }
+    res.json({ ok: true, service: "CorSathi Backend" });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Courses catalog endpoint
+app.get("/api/courses", async (_req, res) => {
+  try {
+    if (!pool) {
+      return res.json([]);
+    }
+    const result = await pool.query("SELECT * FROM courses ORDER BY id ASC");
+    return res.json(result.rows);
+  } catch (err) {
+    console.error("GET /api/courses error:", err);
+    return res.status(500).json({ error: "Failed to load courses." });
+  }
+});
+
+// Course recommendation endpoint
+app.post("/api/recommend", async (req, res) => {
+  try {
+    const userGoal = String(req.body?.userGoal || "").trim();
+    if (!userGoal) {
+      return res.status(400).json({ error: "userGoal is required." });
     }
 
-    const now = Date.now();
-    const existingOtp = await pool.query(
-      'SELECT last_sent_at FROM otp_codes WHERE contact = $1',
-      [contact]
-    );
+    let availableCourses = [];
+    if (pool) {
+      try {
+        const result = await pool.query("SELECT * FROM courses LIMIT 50");
+        availableCourses = result.rows || [];
+      } catch {
+        availableCourses = [];
+      }
+    }
 
-    if (
-      existingOtp.rowCount > 0 &&
-      now - Number(existingOtp.rows[0].last_sent_at) < 25 * 1000
-    ) {
-      return res.status(429).json({
-        error: 'Please wait a few seconds before requesting another OTP.',
-      });
+    const matched = availableCourses.filter((c) => {
+      const text = `${c.course_name || c.title || ""} ${c.category || ""} ${
+        c.description || ""
+      }`.toLowerCase();
+      return userGoal
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length > 2)
+        .some((word) => text.includes(word));
+    });
+
+    const picks = (matched.length > 0 ? matched : availableCourses).slice(0, 5);
+
+    const courseBullets =
+      picks.length > 0
+        ? picks
+            .map(
+              (c, i) =>
+                `- **${c.course_name || c.title || `Course ${i + 1}`}** (${
+                  c.category || "General"
+                } • ${c.difficulty_level || "All Levels"}): ${
+                  c.description || "Structured learning module and hands-on practice."
+                }`
+            )
+            .join("\n")
+        : `- **Foundations & Core Concepts**: Build strong fundamentals for *"${userGoal}"*.\n- **Hands-on Projects**: Apply concepts with real-world mini projects.\n- **Weekly Milestones**: Review progress and practice consistently.`;
+
+    const recommendation = `### Recommended Path for: ${userGoal}\n\n${courseBullets}\n\n### Suggested Study Steps\n1. Start with core concepts and key terminology.\n2. Practice daily with small exercises.\n3. Build one practical project to reinforce what you learned.`;
+
+    return res.json({ recommendation });
+  } catch (err) {
+    console.error("POST /api/recommend error:", err);
+    return res.status(500).json({ error: "Failed to generate recommendation." });
+  }
+});
+
+// Send OTP
+app.post("/api/auth/send-otp", async (req, res) => {
+  try {
+    const rawContact = String(req.body?.contact || "").trim();
+    const contact = normalizeIdentifier(rawContact);
+
+    if (!contact) {
+      return res
+        .status(400)
+        .json({ error: "Please provide a valid email or phone number." });
     }
 
     const otpCode = String(crypto.randomInt(100000, 999999));
-    const channel = await deliverOtp(contact, otpCode);
-    const codeHash = hashOtp(otpCode, contact);
-    const expiresAt = now + OTP_TTL_MS;
+    const otpHash = hashOtp(contact, otpCode);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-    await pool.query(
-      `INSERT INTO otp_codes (contact, code_hash, expires_at, attempts, last_sent_at)
-       VALUES ($1, $2, $3, 0, $4)
-       ON CONFLICT (contact)
-       DO UPDATE SET
-         code_hash = EXCLUDED.code_hash,
-         expires_at = EXCLUDED.expires_at,
-         attempts = 0,
-         last_sent_at = EXCLUDED.last_sent_at`,
-      [contact, codeHash, expiresAt, now]
-    );
+    otpStore.set(contact, { otpHash, expiresAt: expiresAt.getTime() });
 
-    return res.json({
-      message: `OTP sent via ${channel} to ${contact}.`,
-      expiresInSeconds: OTP_TTL_MS / 1000,
+    if (pool) {
+      await ensureTables();
+      await pool.query(
+        `
+        INSERT INTO otp_verifications (contact, otp_hash, expires_at, updated_at)
+        VALUES ($1, $2, $3, NOW())
+        ON CONFLICT (contact)
+        DO UPDATE SET otp_hash = EXCLUDED.otp_hash, expires_at = EXCLUDED.expires_at, updated_at = NOW()
+        `,
+        [contact, otpHash, expiresAt]
+      );
+    }
+
+    if (contact.includes("@")) {
+      await sendOtpEmail(contact, otpCode);
+      return res.json({
+        success: true,
+        message: `OTP sent to ${contact}. Valid for 5 minutes.`,
+      });
+    }
+
+    // Phone number fallback if SMS gateway is not configured
+    return res.status(400).json({
+      error:
+        "Email OTP is active. Please enter an email address to receive the OTP.",
     });
   } catch (err) {
-    console.error('OTP Send Error:', err);
-    return res.status(500).json({
-      error: err.message || 'Failed to send OTP.',
-    });
+    console.error("OTP Send Error:", err);
+    return res
+      .status(500)
+      .json({ error: err?.message || "Failed to send OTP." });
   }
 });
 
 // Verify OTP
-app.post('/api/auth/verify-otp', async (req, res) => {
+app.post("/api/auth/verify-otp", async (req, res) => {
   try {
-    const contact = normalizeContact(req.body?.contact || '');
-    const code = String(req.body?.otp || '').trim();
+    const contact = normalizeIdentifier(req.body?.contact || "");
+    const otp = String(req.body?.otp || "").trim();
 
-    const otpRes = await pool.query(
-      'SELECT code_hash, expires_at, attempts FROM otp_codes WHERE contact = $1',
-      [contact]
-    );
-
-    if (otpRes.rowCount === 0) {
-      return res.status(400).json({ error: 'No active OTP found. Please send a new OTP.' });
+    if (!contact || !otp) {
+      return res
+        .status(400)
+        .json({ verified: false, error: "Contact and OTP are required." });
     }
 
-    const record = otpRes.rows[0];
-    if (Date.now() > Number(record.expires_at)) {
-      await pool.query('DELETE FROM otp_codes WHERE contact = $1', [contact]);
-      return res.status(400).json({ error: 'OTP has expired. Please send a new OTP.' });
+    const expectedHash = hashOtp(contact, otp);
+    let isValid = false;
+
+    const memRecord = otpStore.get(contact);
+    if (
+      memRecord &&
+      memRecord.expiresAt > Date.now() &&
+      memRecord.otpHash === expectedHash
+    ) {
+      isValid = true;
+      otpStore.delete(contact);
     }
 
-    if (Number(record.attempts) >= MAX_OTP_ATTEMPTS) {
-      await pool.query('DELETE FROM otp_codes WHERE contact = $1', [contact]);
-      return res.status(429).json({ error: 'Too many wrong attempts. Request a new OTP.' });
-    }
-
-    await pool.query(
-      'UPDATE otp_codes SET attempts = attempts + 1 WHERE contact = $1',
-      [contact]
-    );
-
-    const incomingHash = hashOtp(code, contact);
-    const isMatch = crypto.timingSafeEqual(
-      Buffer.from(incomingHash, 'hex'),
-      Buffer.from(record.code_hash, 'hex')
-    );
-
-    if (!isMatch) {
-      return res.status(400).json({ error: 'Invalid OTP.' });
-    }
-
-    await pool.query('DELETE FROM otp_codes WHERE contact = $1', [contact]);
-
-    const userRes = await pool.query(
-      'SELECT user_id, name, contact FROM users WHERE contact = $1',
-      [contact]
-    );
-
-    let user;
-    if (userRes.rowCount === 0) {
-      const userId = await generateUniqueUserId(contact);
-      const defaultName = contact.split('@')[0] || 'Learner';
-      const insertRes = await pool.query(
-        `INSERT INTO users (user_id, name, contact, verified)
-         VALUES ($1, $2, $3, TRUE)
-         RETURNING user_id, name, contact`,
-        [userId, defaultName, contact]
-      );
-      user = insertRes.rows[0];
-    } else {
-      const updRes = await pool.query(
-        `UPDATE users SET verified = TRUE WHERE contact = $1
-         RETURNING user_id, name, contact`,
+    if (!isValid && pool) {
+      await ensureTables();
+      const dbRes = await pool.query(
+        "SELECT otp_hash, expires_at FROM otp_verifications WHERE contact = $1",
         [contact]
       );
-      user = updRes.rows[0];
+      if (dbRes.rows.length > 0) {
+        const row = dbRes.rows[0];
+        if (
+          new Date(row.expires_at).getTime() > Date.now() &&
+          row.otp_hash === expectedHash
+        ) {
+          isValid = true;
+          await pool.query("DELETE FROM otp_verifications WHERE contact = $1", [
+            contact,
+          ]);
+        }
+      }
+    }
+
+    if (!isValid) {
+      return res
+        .status(400)
+        .json({ verified: false, error: "Invalid or expired OTP." });
+    }
+
+    let userRecord = null;
+    if (pool) {
+      const existingRes = await pool.query(
+        "SELECT user_id, name, contact FROM users WHERE contact = $1",
+        [contact]
+      );
+
+      if (existingRes.rows.length > 0) {
+        userRecord = existingRes.rows[0];
+      } else {
+        const defaultName = contact.split("@")[0] || "Learner";
+        const newUserId = generateUserId(defaultName);
+        const randomPwdHash = hashPassword(crypto.randomBytes(12).toString("hex"));
+
+        const insertedRes = await pool.query(
+          `
+          INSERT INTO users (user_id, name, contact, password_hash)
+          VALUES ($1, $2, $3, $4)
+          RETURNING user_id, name, contact
+          `,
+          [newUserId, defaultName, contact, randomPwdHash]
+        );
+        userRecord = insertedRes.rows[0];
+      }
+    } else {
+      userRecord = {
+        user_id: generateUserId(contact),
+        name: contact.split("@")[0] || "Learner",
+        contact,
+      };
     }
 
     return res.json({
       verified: true,
       user: {
-        userId: user.user_id,
-        name: user.name,
-        contact: user.contact,
+        userId: userRecord.user_id,
+        name: userRecord.name,
+        contact: userRecord.contact,
       },
     });
   } catch (err) {
-    console.error('OTP Verify Error:', err);
-    return res.status(500).json({ error: 'OTP verification failed.' });
+    console.error("POST /api/auth/verify-otp error:", err);
+    return res
+      .status(500)
+      .json({ verified: false, error: "OTP verification failed." });
   }
 });
 
-// Sign In / Register with Unique User ID + Unique Password
-app.post('/api/auth/register', async (req, res) => {
+// Register / Sign in with Unique Password
+app.post("/api/auth/register", async (req, res) => {
   try {
-    const name = String(req.body?.name || '').trim();
-    const contact = normalizeContact(req.body?.contact || '');
-    const password = String(req.body?.password || '').trim();
+    const name = String(req.body?.name || "").trim();
+    const contact = normalizeIdentifier(req.body?.contact || "");
+    const password = String(req.body?.password || "");
 
-    if (!name) {
-      return res.status(400).json({ error: 'Name is required.' });
-    }
-    if (!isEmail(contact) && !isPhoneNumber(contact)) {
-      return res.status(400).json({ error: 'Valid email or mobile number is required.' });
-    }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (!name || !contact || password.length < 6) {
+      return res.status(400).json({
+        error: "Name, contact, and a password (min 6 characters) are required.",
+      });
     }
 
-    const existing = await pool.query(
-      'SELECT user_id, verified FROM users WHERE contact = $1',
-      [contact]
-    );
-    const userId =
-      existing.rowCount > 0
-        ? existing.rows[0].user_id
-        : await generateUniqueUserId(name);
-    const verified = existing.rowCount > 0 ? existing.rows[0].verified : false;
     const passwordHash = hashPassword(password);
 
-    const saved = await pool.query(
-      `INSERT INTO users (user_id, name, contact, password_hash, verified)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (contact)
-       DO UPDATE SET
-         name = EXCLUDED.name,
-         password_hash = EXCLUDED.password_hash
-       RETURNING user_id, name, contact`,
-      [userId, name, contact, passwordHash, verified]
-    );
+    if (pool) {
+      await ensureTables();
+      const existing = await pool.query(
+        "SELECT user_id, name, contact FROM users WHERE contact = $1",
+        [contact]
+      );
 
-    const row = saved.rows[0];
+      if (existing.rows.length > 0) {
+        const updated = await pool.query(
+          `
+          UPDATE users
+          SET name = $1, password_hash = $2
+          WHERE contact = $3
+          RETURNING user_id, name, contact
+          `,
+          [name, passwordHash, contact]
+        );
+        const row = updated.rows[0];
+        return res.json({
+          user: {
+            userId: row.user_id,
+            name: row.name,
+            contact: row.contact,
+          },
+        });
+      }
+
+      const userId = generateUserId(name);
+      const inserted = await pool.query(
+        `
+        INSERT INTO users (user_id, name, contact, password_hash)
+        VALUES ($1, $2, $3, $4)
+        RETURNING user_id, name, contact
+        `,
+        [userId, name, contact, passwordHash]
+      );
+      const row = inserted.rows[0];
+      return res.status(201).json({
+        user: {
+          userId: row.user_id,
+          name: row.name,
+          contact: row.contact,
+        },
+      });
+    }
+
     return res.status(201).json({
       user: {
-        userId: row.user_id,
-        name: row.name,
-        contact: row.contact,
+        userId: generateUserId(name),
+        name,
+        contact,
       },
     });
   } catch (err) {
-    console.error('Register Error:', err);
-    return res.status(500).json({ error: 'Registration failed.' });
+    console.error("POST /api/auth/register error:", err);
+    return res.status(500).json({ error: "Registration failed." });
   }
 });
 
-// Log In with Email/Phone/UserID + Unique Password
-app.post('/api/auth/login', async (req, res) => {
+// Login with Email / Phone / Unique User ID + Password
+app.post("/api/auth/login", async (req, res) => {
   try {
-    const identifier = normalizeContact(req.body?.identifier || '');
-    const password = String(req.body?.password || '').trim();
+    const rawIdentifier = String(req.body?.identifier || "").trim();
+    const identifier = normalizeIdentifier(rawIdentifier);
+    const password = String(req.body?.password || "");
 
     if (!identifier || !password) {
-      return res.status(400).json({ error: 'Identifier and password are required.' });
+      return res
+        .status(400)
+        .json({ error: "Identifier and password are required." });
     }
 
+    if (!pool) {
+      return res.status(500).json({ error: "Database is not configured." });
+    }
+
+    await ensureTables();
     const result = await pool.query(
-      `SELECT user_id, name, contact, password_hash
-       FROM users
-       WHERE contact = $1 OR UPPER(user_id) = UPPER($1)
-       LIMIT 1`,
-      [identifier]
+      `
+      SELECT user_id, name, contact, password_hash
+      FROM users
+      WHERE LOWER(contact) = LOWER($1) OR UPPER(user_id) = UPPER($2)
+      LIMIT 1
+      `,
+      [identifier, rawIdentifier.trim()]
     );
 
-    if (result.rowCount === 0) {
-      return res.status(401).json({ error: 'Invalid credentials or unique password.' });
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: "User not found." });
     }
 
-    const user = result.rows[0];
-    if (!user.password_hash || !verifyPassword(password, user.password_hash)) {
-      return res.status(401).json({ error: 'Invalid credentials or unique password.' });
+    const userRow = result.rows[0];
+    const ok = verifyPasswordHash(password, userRow.password_hash);
+    if (!ok) {
+      return res.status(401).json({ error: "Invalid password." });
     }
 
     return res.json({
       user: {
-        userId: user.user_id,
-        name: user.name,
-        contact: user.contact,
+        userId: userRow.user_id,
+        name: userRow.name,
+        contact: userRow.contact,
       },
     });
   } catch (err) {
-    console.error('Login Error:', err);
-    return res.status(500).json({ error: 'Login failed.' });
+    console.error("POST /api/auth/login error:", err);
+    return res.status(500).json({ error: "Login failed." });
   }
 });
 
-// Test Route
-app.get('/', (req, res) => {
-  res.json({ status: 'API is running!' });
-});
-
-// Get All Courses from Neon DB
-app.get('/api/courses', async (req, res) => {
+(async () => {
   try {
-    const result = await pool.query('SELECT * FROM courses ORDER BY id ASC');
-    res.json(result.rows);
+    await ensureTables();
   } catch (err) {
-    console.error('DB Error:', err);
-    res.status(500).json({ error: 'Database fetch failed' });
-  }
-});
-
-// AI Course Recommendation Route
-app.post('/api/recommend', recommendRateLimit, async (req, res) => {
-  const rawGoal = req.body?.userGoal;
-
-  if (typeof rawGoal !== 'string' || !rawGoal.trim()) {
-    return res.status(400).json({ error: 'Please provide a valid learning goal.' });
+    console.error("Table initialization warning:", err.message);
   }
 
-  const userGoal = rawGoal.trim();
-  if (userGoal.length > 300) {
-    return res.status(400).json({ error: 'Learning goal must be 300 characters or fewer.' });
-  }
-
-  try {
-    const dbResult = await pool.query('SELECT * FROM courses');
-    const courses = dbResult.rows;
-
-    const prompt = `
-You are an AI course recommendation assistant.
-User Goal: "${userGoal}"
-
-Available Courses:
-${JSON.stringify(courses, null, 2)}
-
-Recommend the top 2-3 most relevant courses from the list above.
-For each course, briefly explain why it fits the user's goal. Return the response in clean Markdown.
-    `;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
-      contents: prompt,
-    });
-
-    res.json({
-      goal: userGoal,
-      recommendation: response.text,
-    });
-  } catch (err) {
-    console.error('AI Error:', err);
-    res.status(500).json({ error: 'Recommendation failed' });
-  }
-});
-
-// Fallback error handler
-app.use((err, req, res, next) => {
-  console.error('Unhandled Server Error:', err);
-  if (err.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Invalid JSON payload.' });
-  }
-  res.status(500).json({ error: 'Internal server error.' });
-});
-
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+})();
