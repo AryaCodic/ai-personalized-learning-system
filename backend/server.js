@@ -17,6 +17,31 @@ const pool = new Pool({
 // 2. Gemini API Connection
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
+// Simple in-memory rate limiter (per IP, 1-minute window)
+const rateLimitMap = new Map();
+const WINDOW_MS = 60 * 1000;
+const MAX_REQUESTS_PER_WINDOW = 15;
+
+function recommendRateLimit(req, res, next) {
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || 'unknown';
+  const now = Date.now();
+  const entry = rateLimitMap.get(ip);
+
+  if (!entry || now - entry.startTime > WINDOW_MS) {
+    rateLimitMap.set(ip, { startTime: now, count: 1 });
+    return next();
+  }
+
+  if (entry.count >= MAX_REQUESTS_PER_WINDOW) {
+    return res.status(429).json({
+      error: 'Too many recommendation requests. Please wait a moment and try again.',
+    });
+  }
+
+  entry.count += 1;
+  next();
+}
+
 // Test Route
 app.get('/', (req, res) => {
   res.json({ status: 'API is running!' });
@@ -34,10 +59,16 @@ app.get('/api/courses', async (req, res) => {
 });
 
 // AI Course Recommendation Route
-app.post('/api/recommend', async (req, res) => {
-  const { userGoal } = req.body;
-  if (!userGoal) {
-    return res.status(400).json({ error: 'userGoal is required' });
+app.post('/api/recommend', recommendRateLimit, async (req, res) => {
+  const rawGoal = req.body?.userGoal;
+
+  if (typeof rawGoal !== 'string' || !rawGoal.trim()) {
+    return res.status(400).json({ error: 'Please provide a valid learning goal.' });
+  }
+
+  const userGoal = rawGoal.trim();
+  if (userGoal.length > 300) {
+    return res.status(400).json({ error: 'Learning goal must be 300 characters or fewer.' });
   }
 
   try {
