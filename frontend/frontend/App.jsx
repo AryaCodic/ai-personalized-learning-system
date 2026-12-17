@@ -90,11 +90,11 @@ function getSubjectCompletionEstimate(
     baseHours += 10;
   }
 
-  const uniqueOffset = (seed % 19) - 6; // -6 to +12 hours per subject
+  const uniqueOffset = (seed % 19) - 6;
   const totalHours = Math.max(14, Math.min(85, baseHours + uniqueOffset));
 
-  const weeksAt2h = Math.max(1, Math.ceil(totalHours / (2 * 5))); // 5 study days/week at 2h/day
-  const weeksAt3h = Math.max(1, Math.ceil(totalHours / (3 * 5))); // 5 study days/week at 3h/day
+  const weeksAt2h = Math.max(1, Math.ceil(totalHours / (2 * 5)));
+  const weeksAt3h = Math.max(1, Math.ceil(totalHours / (3 * 5)));
   const daysAt2h = Math.max(5, Math.ceil(totalHours / 2));
 
   return {
@@ -656,8 +656,8 @@ function buildYouTubeSearchLinks(courseName, category) {
 export default function App() {
   const beginParams = useMemo(() => getBeginTabQueryParams(), []);
 
-  const [activeTab, setActiveTab] = useState("home"); // "home" | "explore"
-  const [exploreSource, setExploreSource] = useState("subject"); // "subject" | "goal" | "recommendation" | "catalog" | "slideshow"
+  const [activeTab, setActiveTab] = useState("home");
+  const [exploreSource, setExploreSource] = useState("subject");
 
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
@@ -677,25 +677,21 @@ export default function App() {
   const [logoImageFailed, setLogoImageFailed] = useState(false);
   const [bgImageFailed, setBgImageFailed] = useState(false);
 
-  // Every 5 seconds: rotate/toggle subjects inside the Learning Goal & Discovery quick section
   const [goalCycleTick, setGoalCycleTick] = useState(0);
 
-  // Slideshow state for all courses
   const [slideIndex, setSlideIndex] = useState(0);
   const [autoPlaySlides, setAutoPlaySlides] = useState(true);
 
-  // Voice-to-text & picture search state
   const [listening, setListening] = useState(false);
   const [pickedImage, setPickedImage] = useState(null);
   const recognitionRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // Top-left three-dot menu & auth + OTP + unique user password state
   const [menuOpen, setMenuOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState(null); // null | "login" | "signin"
-  const [authMethod, setAuthMethod] = useState("password"); // "password" | "otp"
+  const [authModalMode, setAuthModalMode] = useState(null);
+  const [authMethod, setAuthMethod] = useState("password");
   const [authName, setAuthName] = useState("");
-  const [authContact, setAuthContact] = useState(""); // Email or Phone Number (or User ID on login)
+  const [authContact, setAuthContact] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const [, setGeneratedOtp] = useState("");
@@ -1118,7 +1114,6 @@ export default function App() {
     setAuthMessage(`Signed in with ${provider}. Unique ID: ${userRecord.userId}`);
   }
 
-  // Connected to backend POST /api/auth/send-otp
   async function handleSendOtp() {
     const cleanContact = normalizeContact(authContact);
     if (!cleanContact) {
@@ -1147,7 +1142,6 @@ export default function App() {
     }
   }
 
-  // Connected to backend POST /api/auth/verify-otp
   async function handleVerifyOtp() {
     const cleanContact = normalizeContact(authContact);
     if (!otpInput.trim()) {
@@ -1208,7 +1202,6 @@ export default function App() {
     }
   }
 
-  // Connected to backend POST /api/auth/register & POST /api/auth/login
   async function handleAuthSubmit(e) {
     e.preventDefault();
     const cleanContact = normalizeContact(authContact);
@@ -1769,8 +1762,21 @@ export default function App() {
                   style={inputStyle}
                 />
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "8px",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                    }}
+                  >
                     <button
                       type="button"
                       onClick={handleSendOtp}
@@ -1783,7 +1789,6 @@ export default function App() {
                         style={{
                           fontSize: "12.5px",
                           color: "#eab308",
-                          alignSelf: "center",
                           fontWeight: 700,
                         }}
                       >
@@ -1792,24 +1797,25 @@ export default function App() {
                     )}
                   </div>
 
-                  {otpSent && (
-                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                      <input
-                        type="text"
-                        value={otpInput}
-                        onChange={(e) => setOtpInput(e.target.value)}
-                        placeholder="Enter 6-digit OTP"
-                        style={{ ...inputStyle, flex: "1 1 180px" }}
-                      />
-                      <button
-                        type="button"
-                        onClick={handleVerifyOtp}
-                        style={goldOutlineBtn}
-                      >
-                        Verify OTP
-                      </button>
-                    </div>
-                  )}
+                  <div
+                    style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}
+                  >
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value)}
+                      placeholder="Enter 6-digit OTP"
+                      style={{ ...inputStyle, flex: "1 1 180px" }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleVerifyOtp}
+                      style={goldOutlineBtn}
+                    >
+                      Verify OTP
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -2053,7 +2059,7 @@ export default function App() {
                 </span>
               </div>
 
-              {/* Learning Goal & Discovery Section (cycles subjects every 5 seconds) */}
+              {/* Learning Goal & Discovery Section */}
               <div
                 style={{
                   marginTop: "12px",
@@ -2177,7 +2183,6 @@ export default function App() {
               </div>
             </form>
 
-            {/* Error Message */}
             {error && (
               <div
                 role="alert"
@@ -2194,7 +2199,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Recommendation Result */}
             {recommendation && (
               <div style={panelStyle}>
                 <div
@@ -2239,7 +2243,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Slideshow Section for All Courses */}
             {courses.length > 0 && activeSlideCourse && (
               <div style={panelStyle}>
                 <div
@@ -2374,7 +2377,6 @@ export default function App() {
               </div>
             )}
 
-            {/* All Available Courses Section */}
             {courses.length > 0 && (
               <div style={{ marginTop: "28px" }}>
                 <div
@@ -2483,7 +2485,6 @@ export default function App() {
             )}
           </>
         ) : (
-          /* Explore Tab: Subject Guide, Learning Path & YouTube Tutorials */
           <div style={panelStyle}>
             <div
               style={{
@@ -2511,7 +2512,9 @@ export default function App() {
                     ? "Recommendation Deep Dive"
                     : "Subject Learning Hub"}
                 </div>
-                <h2 style={{ margin: "4px 0 0", fontSize: "22px", color: "#ffffff" }}>
+                <h2
+                  style={{ margin: "4px 0 0", fontSize: "22px", color: "#ffffff" }}
+                >
                   {selectedCourse?.course_name || userGoal || "Explore Subject"}
                 </h2>
               </div>
@@ -2568,9 +2571,10 @@ export default function App() {
               </div>
             )}
 
-            {/* YouTube Tutorials Section */}
             <div style={{ marginTop: "22px" }}>
-              <h3 style={{ margin: "0 0 10px", fontSize: "16px", color: "#eab308" }}>
+              <h3
+                style={{ margin: "0 0 10px", fontSize: "16px", color: "#eab308" }}
+              >
                 Related YouTube Tutorials
               </h3>
 
