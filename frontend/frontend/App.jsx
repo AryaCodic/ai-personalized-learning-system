@@ -143,7 +143,7 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState("");
   const [currentUser, setCurrentUser] = useState(() => {
     try {
-      const saved = localStorage.getItem("corsai_user");
+      const saved = localStorage.getItem("corsathi_user");
       return saved ? JSON.parse(saved) : null;
     } catch {
       return null;
@@ -183,7 +183,7 @@ export default function App() {
     };
     setCurrentUser(userData);
     try {
-      localStorage.setItem("corsai_user", JSON.stringify(userData));
+      localStorage.setItem("corsathi_user", JSON.stringify(userData));
     } catch {
       // Ignore storage restrictions
     }
@@ -224,7 +224,7 @@ export default function App() {
 
     setCurrentUser(userData);
     try {
-      localStorage.setItem("corsai_user", JSON.stringify(userData));
+      localStorage.setItem("corsathi_user", JSON.stringify(userData));
     } catch {
       // Ignore storage restrictions
     }
@@ -246,7 +246,7 @@ export default function App() {
     setCurrentUser(null);
     setMenuOpen(false);
     try {
-      localStorage.removeItem("corsai_user");
+      localStorage.removeItem("corsathi_user");
     } catch {
       // Ignore storage restrictions
     }
@@ -904,7 +904,7 @@ export default function App() {
               letterSpacing: "0.02em",
             }}
           >
-            CoRSai
+            CorSathi
           </h1>
           <p
             style={{
