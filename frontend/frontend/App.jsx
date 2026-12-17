@@ -236,11 +236,11 @@ export default function App() {
                     flex: 1,
                     padding: "11px 16px",
                     fontSize: "15px",
-                    fontWeight: 600,
+                    fontWeight: 700,
                     borderRadius: "10px",
-                    border: "none",
-                    background: loading ? "#93c5fd" : "#2563eb",
-                    color: "#ffffff",
+                    border: "1px solid #ca8a04",
+                    background: loading ? "#fde047" : "#eab308",
+                    color: "#1c1917",
                     cursor: loading ? "not-allowed" : "pointer",
                   }}
                 >
