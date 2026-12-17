@@ -127,36 +127,21 @@ export default function App() {
         {/* Header */}
         <header
           style={{
-            background: "#09090b",
-            color: "#ffffff",
-            border: "1.5px solid #eab308",
-            borderRadius: "14px",
-            padding: "18px",
-            marginBottom: "16px",
+            padding: "8px 0 18px",
+            textAlign: "center",
           }}
         >
           <h1
             style={{
               margin: 0,
-              fontSize: "1.55rem",
-              lineHeight: 1.25,
+              fontSize: "2.25rem",
+              lineHeight: 1.15,
               letterSpacing: "-0.02em",
               color: "#ffffff",
             }}
           >
             CoRSai
           </h1>
-          <p
-            style={{
-              margin: "8px 0 0",
-              fontSize: "14px",
-              color: "#ffffff",
-              lineHeight: 1.45,
-            }}
-          >
-            Enter a learning goal or pick a quick chip to get a tailored course
-            roadmap.
-          </p>
         </header>
 
         {/* Goal Input Card */}
