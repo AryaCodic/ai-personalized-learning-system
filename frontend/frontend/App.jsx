@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 
 const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
@@ -59,6 +59,45 @@ function FacebookEmblem() {
   );
 }
 
+function MicIcon({ active }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={active ? "#ffffff" : "#eab308"}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M5 10v2a7 7 0 0 0 14 0v-2" />
+      <line x1="12" y1="19" x2="12" y2="22" />
+    </svg>
+  );
+}
+
+function CameraIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="#eab308"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+      <circle cx="12" cy="13" r="4" />
+    </svg>
+  );
+}
+
 function buildYouTubeSearchLinks(courseName, category) {
   const base = `${courseName} ${category || ""}`.trim();
   const queries = [
@@ -90,6 +129,12 @@ export default function App() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
+  // Voice-to-text & picture search state
+  const [listening, setListening] = useState(false);
+  const [pickedImage, setPickedImage] = useState(null); // { name, previewUrl }
+  const recognitionRef = useRef(null);
+  const fileInputRef = useRef(null);
+
   // Top-left three-dot menu & auth modal state
   const [menuOpen, setMenuOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState(null); // "login" | "signin" | null
@@ -114,6 +159,21 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // Ignore cleanup error
+        }
+      }
+      if (pickedImage?.previewUrl) {
+        URL.revokeObjectURL(pickedImage.previewUrl);
+      }
+    };
+  }, [pickedImage]);
 
   const completeSocialLogin = (providerName, displayName, email) => {
     const userData = {
@@ -194,18 +254,104 @@ export default function App() {
     setTimeout(() => setAuthMessage(""), 2500);
   };
 
+  const handleVoiceToggle = () => {
+    setError("");
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setError(
+        "Voice-to-text is not supported in this browser. Try Chrome or type your goal."
+      );
+      return;
+    }
+
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => setListening(true);
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => {
+      setListening(false);
+      setError("Could not capture voice. Please check microphone permission.");
+    };
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || "";
+      if (transcript) {
+        const trimmed = transcript.slice(0, MAX_GOAL_CHARS);
+        setUserGoal(trimmed);
+      }
+    };
+
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setError("Unable to start voice recognition.");
+    }
+  };
+
+  const handlePictureSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError("");
+
+    if (pickedImage?.previewUrl) {
+      URL.revokeObjectURL(pickedImage.previewUrl);
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    setPickedImage({ name: file.name, previewUrl });
+
+    const cleanedName = file.name
+      .replace(/\.[^/.]+$/, "")
+      .replace(/[_-]+/g, " ")
+      .replace(/\b(img|image|photo|screenshot|pic|scan|whatsapp|fb)\b/gi, "")
+      .trim();
+
+    if (cleanedName.length >= 2 && !userGoal.trim()) {
+      setUserGoal(cleanedName.slice(0, MAX_GOAL_CHARS));
+    }
+  };
+
+  const clearPickedImage = () => {
+    if (pickedImage?.previewUrl) {
+      URL.revokeObjectURL(pickedImage.previewUrl);
+    }
+    setPickedImage(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
   const fetchRecommendation = async (goalText) => {
     const cleanGoal = goalText.trim();
+    const imagePrompt = pickedImage
+      ? `The user attached a picture named "${pickedImage.name}" for course/topic discovery.${
+          cleanGoal ? ` Focus topic/goal: ${cleanGoal}` : ""
+        }`
+      : "";
+    const finalQuery = cleanGoal || imagePrompt;
+
     setError("");
     setRecommendation("");
     setCopied(false);
 
-    if (!cleanGoal) {
-      setError("Please enter your learning goal first.");
+    if (!finalQuery) {
+      setError("Please enter a learning goal, speak with mic, or pick a picture.");
       return;
     }
 
-    if (cleanGoal.length > MAX_GOAL_CHARS) {
+    if (finalQuery.length > MAX_GOAL_CHARS && !pickedImage) {
       setError(`Goal must be ${MAX_GOAL_CHARS} characters or fewer.`);
       return;
     }
@@ -215,7 +361,7 @@ export default function App() {
       const res = await fetch(`${API_BASE_URL}/api/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userGoal: cleanGoal }),
+        body: JSON.stringify({ userGoal: finalQuery.slice(0, MAX_GOAL_CHARS) }),
       });
 
       const data = await res.json();
@@ -339,6 +485,7 @@ export default function App() {
     setRecommendation("");
     setError("");
     setCopied(false);
+    clearPickedImage();
   };
 
   const filteredCourses = courses.filter((c) => {
@@ -785,24 +932,151 @@ export default function App() {
         >
           <form onSubmit={handleRecommend}>
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              <input
-                type="text"
-                value={userGoal}
-                maxLength={MAX_GOAL_CHARS}
-                onChange={(e) => setUserGoal(e.target.value)}
-                placeholder="e.g., Learn Python, ML, and APIs"
+              <div
                 style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "12px 14px",
-                  fontSize: "15px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "6px 8px 6px 14px",
                   borderRadius: "10px",
                   border: "1.5px solid #eab308",
                   background: "#09090b",
-                  color: "#ffffff",
-                  outline: "none",
                 }}
-              />
+              >
+                <input
+                  type="text"
+                  value={userGoal}
+                  maxLength={MAX_GOAL_CHARS}
+                  onChange={(e) => setUserGoal(e.target.value)}
+                  placeholder={
+                    listening ? "Listening..." : "e.g., Learn Python, ML, and APIs"
+                  }
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    border: "none",
+                    background: "transparent",
+                    color: "#ffffff",
+                    fontSize: "15px",
+                    padding: "6px 0",
+                    outline: "none",
+                  }}
+                />
+
+                <button
+                  type="button"
+                  aria-label={listening ? "Stop voice input" : "Voice to text search"}
+                  title={listening ? "Listening... tap to stop" : "Voice to text"}
+                  onClick={handleVoiceToggle}
+                  style={{
+                    width: "36px",
+                    height: "36px",
+                    borderRadius: "8px",
+                    border: "1.5px solid #eab308",
+                    background: listening ? "#eab308" : "#09090b",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    flexShrink: 0,
+                  }}
+                >
+                  <MicIcon active={listening} />
+                </button>
+
+                <button
+                  type="button"
+                  aria-label="Picture search"
+                  title="Search using a picture"
+                  onClick={() => fileInputRef.current?.click()}
+                  style={{
+                    width: "36px",
+                    height: "36px",
+                    borderRadius: "8px",
+                    border: "1.5px solid #eab308",
+                    background: "#09090b",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    flexShrink: 0,
+                  }}
+                >
+                  <CameraIcon />
+                </button>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePictureSelect}
+                  style={{ display: "none" }}
+                />
+              </div>
+
+              {pickedImage && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    padding: "8px 10px",
+                    borderRadius: "10px",
+                    border: "1.5px solid #eab308",
+                    background: "#09090b",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      minWidth: 0,
+                    }}
+                  >
+                    <img
+                      src={pickedImage.previewUrl}
+                      alt={pickedImage.name}
+                      style={{
+                        width: "44px",
+                        height: "44px",
+                        objectFit: "cover",
+                        borderRadius: "6px",
+                        border: "1px solid #eab308",
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: "12.5px",
+                        color: "#ffffff",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {pickedImage.name}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearPickedImage}
+                    style={{
+                      padding: "4px 9px",
+                      fontSize: "12px",
+                      borderRadius: "6px",
+                      border: "1px solid #eab308",
+                      background: "#09090b",
+                      color: "#ffffff",
+                      cursor: "pointer",
+                      flexShrink: 0,
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
 
               <div
                 style={{
@@ -813,7 +1087,11 @@ export default function App() {
                   color: "#ffffff",
                 }}
               >
-                <span>Tip: Tap a chip below for an instant roadmap</span>
+                <span>
+                  {listening
+                    ? "Speak your topic or course goal..."
+                    : "Tip: Tap mic for voice or camera for picture search"}
+                </span>
                 <span>
                   {userGoal.length}/{MAX_GOAL_CHARS}
                 </span>
@@ -838,7 +1116,7 @@ export default function App() {
                   {loading ? "Generating Roadmap..." : "Get Recommendations"}
                 </button>
 
-                {(userGoal || recommendation || error) && (
+                {(userGoal || recommendation || error || pickedImage) && (
                   <button
                     type="button"
                     disabled={loading}
