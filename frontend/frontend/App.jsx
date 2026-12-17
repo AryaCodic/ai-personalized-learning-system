@@ -14,6 +14,7 @@ export default function App() {
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
+  const [courseSearch, setCourseSearch] = useState("");
   const [statusMsg, setStatusMsg] = useState("Checking API...");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -72,6 +73,14 @@ export default function App() {
     setUserGoal(goal);
     await fetchRecommendation(goal);
   };
+
+  const filteredCourses = courses.filter((c) => {
+    const q = courseSearch.trim().toLowerCase();
+    if (!q) return true;
+    const title = (c.title || c.name || "").toLowerCase();
+    const desc = (c.description || "").toLowerCase();
+    return title.includes(q) || desc.includes(q);
+  });
 
   return (
     <div style={{ maxWidth: "760px", margin: "32px auto", padding: "16px", fontFamily: "sans-serif" }}>
@@ -135,15 +144,34 @@ export default function App() {
 
       {courses.length > 0 && (
         <div style={{ marginTop: "28px" }}>
-          <h2>Available Courses ({courses.length})</h2>
-          <ul>
-            {courses.map((c, idx) => (
-              <li key={c.id || idx}>
-                <strong>{c.title || c.name || `Course ${idx + 1}`}</strong>
-                {c.description ? ` — ${c.description}` : ""}
-              </li>
-            ))}
-          </ul>
+          <h2>Available Courses ({filteredCourses.length}/{courses.length})</h2>
+          <input
+            type="text"
+            value={courseSearch}
+            onChange={(e) => setCourseSearch(e.target.value)}
+            placeholder="Search courses by keyword (e.g., python, neural, sql)..."
+            style={{
+              width: "100%",
+              boxSizing: "border-box",
+              padding: "10px",
+              fontSize: "15px",
+              marginBottom: "12px",
+              borderRadius: "6px",
+              border: "1px solid #cbd5e1",
+            }}
+          />
+          {filteredCourses.length > 0 ? (
+            <ul>
+              {filteredCourses.map((c, idx) => (
+                <li key={c.id || idx} style={{ marginBottom: "6px" }}>
+                  <strong>{c.title || c.name || `Course ${idx + 1}`}</strong>
+                  {c.description ? ` — ${c.description}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p style={{ color: "#64748b" }}>No courses match "{courseSearch}".</p>
+          )}
         </div>
       )}
     </div>
