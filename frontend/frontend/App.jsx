@@ -3,6 +3,13 @@ import ReactMarkdown from "react-markdown";
 
 const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
 
+const QUICK_GOALS = [
+  "Learn Python",
+  "Learn Machine Learning & Neural Networks",
+  "Full-stack Web with Node.js",
+  "Data Analysis with Pandas & SQL",
+];
+
 export default function App() {
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
@@ -25,12 +32,12 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  const handleRecommend = async (e) => {
-    e.preventDefault();
+  const fetchRecommendation = async (goalText) => {
+    const cleanGoal = goalText.trim();
     setError("");
     setRecommendation("");
 
-    if (!userGoal.trim()) {
+    if (!cleanGoal) {
       setError("Please enter your learning goal first.");
       return;
     }
@@ -40,7 +47,7 @@ export default function App() {
       const res = await fetch(`${API_BASE_URL}/api/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userGoal: userGoal.trim() }),
+        body: JSON.stringify({ userGoal: cleanGoal }),
       });
 
       const data = await res.json();
@@ -56,6 +63,16 @@ export default function App() {
     }
   };
 
+  const handleRecommend = async (e) => {
+    e.preventDefault();
+    await fetchRecommendation(userGoal);
+  };
+
+  const handleChipClick = async (goal) => {
+    setUserGoal(goal);
+    await fetchRecommendation(goal);
+  };
+
   return (
     <div style={{ maxWidth: "760px", margin: "32px auto", padding: "16px", fontFamily: "sans-serif" }}>
       <h1>AI Course Recommendation System</h1>
@@ -63,7 +80,7 @@ export default function App() {
 
       <form
         onSubmit={handleRecommend}
-        style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "20px" }}
+        style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}
       >
         <input
           type="text"
@@ -76,6 +93,28 @@ export default function App() {
           {loading ? "Thinking..." : "Get Recommendations"}
         </button>
       </form>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "20px" }}>
+        {QUICK_GOALS.map((goal) => (
+          <button
+            key={goal}
+            type="button"
+            disabled={loading}
+            onClick={() => handleChipClick(goal)}
+            style={{
+              padding: "6px 12px",
+              fontSize: "13px",
+              borderRadius: "999px",
+              border: "1px solid #cbd5e1",
+              background: "#f8fafc",
+              color: "#0f172a",
+              cursor: loading ? "not-allowed" : "pointer",
+            }}
+          >
+            {goal}
+          </button>
+        ))}
+      </div>
 
       {error && <p style={{ color: "crimson" }}>{error}</p>}
 
