@@ -108,10 +108,6 @@ export default function App() {
     return title.includes(q) || desc.includes(q);
   });
 
-  const isHealthy =
-    statusMsg.toLowerCase().includes("running") ||
-    statusMsg.toLowerCase().includes("connected");
-
   return (
     <div
       style={{
@@ -123,13 +119,20 @@ export default function App() {
         padding: "20px 14px 48px",
       }}
     >
+      <style>{`
+        input::placeholder {
+          color: #ffffff;
+          opacity: 0.72;
+        }
+      `}</style>
+
       <div style={{ maxWidth: "780px", margin: "0 auto" }}>
         {/* Header */}
         <header
           style={{
-            background: "#ffffff",
-            color: "#09090b",
-            border: "2px solid #eab308",
+            background: "#09090b",
+            color: "#ffffff",
+            border: "1.5px solid #eab308",
             borderRadius: "14px",
             padding: "18px",
             marginBottom: "16px",
@@ -150,7 +153,7 @@ export default function App() {
                 fontSize: "1.55rem",
                 lineHeight: 1.25,
                 letterSpacing: "-0.02em",
-                color: "#09090b",
+                color: "#ffffff",
               }}
             >
               AI Course Advisor
@@ -161,12 +164,12 @@ export default function App() {
                 alignItems: "center",
                 gap: "6px",
                 fontSize: "12.5px",
-                fontWeight: 700,
+                fontWeight: 600,
                 padding: "5px 10px",
                 borderRadius: "999px",
                 background: "#09090b",
-                color: isHealthy ? "#eab308" : "#ffffff",
-                border: "1px solid #eab308",
+                color: "#ffffff",
+                border: "1.5px solid #eab308",
               }}
             >
               <span
@@ -174,7 +177,7 @@ export default function App() {
                   width: "7px",
                   height: "7px",
                   borderRadius: "50%",
-                  background: isHealthy ? "#eab308" : "#ffffff",
+                  background: "#eab308",
                 }}
               />
               {statusMsg}
@@ -184,7 +187,7 @@ export default function App() {
             style={{
               margin: "8px 0 0",
               fontSize: "14px",
-              color: "#09090b",
+              color: "#ffffff",
               lineHeight: 1.45,
             }}
           >
@@ -196,9 +199,9 @@ export default function App() {
         {/* Goal Input Card */}
         <section
           style={{
-            background: "#ffffff",
-            color: "#09090b",
-            border: "1px solid #eab308",
+            background: "#09090b",
+            color: "#ffffff",
+            border: "1.5px solid #eab308",
             borderRadius: "14px",
             padding: "18px",
             marginBottom: "18px",
@@ -218,9 +221,9 @@ export default function App() {
                   padding: "12px 14px",
                   fontSize: "15px",
                   borderRadius: "10px",
-                  border: "1.5px solid #09090b",
-                  background: "#ffffff",
-                  color: "#09090b",
+                  border: "1.5px solid #eab308",
+                  background: "#09090b",
+                  color: "#ffffff",
                   outline: "none",
                 }}
               />
@@ -231,8 +234,7 @@ export default function App() {
                   justifyContent: "space-between",
                   alignItems: "center",
                   fontSize: "12px",
-                  fontWeight: 600,
-                  color: "#09090b",
+                  color: "#ffffff",
                 }}
               >
                 <span>Tip: Tap a chip below for an instant roadmap</span>
@@ -251,9 +253,9 @@ export default function App() {
                     fontSize: "15px",
                     fontWeight: 700,
                     borderRadius: "10px",
-                    border: "1.5px solid #09090b",
-                    background: loading ? "#facc15" : "#eab308",
-                    color: "#09090b",
+                    border: "1.5px solid #eab308",
+                    background: "#eab308",
+                    color: "#ffffff",
                     cursor: loading ? "not-allowed" : "pointer",
                   }}
                 >
@@ -268,9 +270,9 @@ export default function App() {
                     style={{
                       padding: "11px 14px",
                       fontSize: "14px",
-                      fontWeight: 700,
+                      fontWeight: 600,
                       borderRadius: "10px",
-                      border: "1.5px solid #09090b",
+                      border: "1.5px solid #eab308",
                       background: "#09090b",
                       color: "#ffffff",
                       cursor: loading ? "not-allowed" : "pointer",
@@ -301,11 +303,11 @@ export default function App() {
                 style={{
                   padding: "7px 12px",
                   fontSize: "13px",
-                  fontWeight: 600,
+                  fontWeight: 500,
                   borderRadius: "999px",
                   border: "1.5px solid #eab308",
                   background: "#09090b",
-                  color: "#eab308",
+                  color: "#ffffff",
                   cursor: loading ? "not-allowed" : "pointer",
                   textAlign: "left",
                 }}
@@ -324,9 +326,8 @@ export default function App() {
                 borderRadius: "10px",
                 background: "#09090b",
                 border: "1.5px solid #eab308",
-                color: "#eab308",
+                color: "#ffffff",
                 fontSize: "14px",
-                fontWeight: 600,
               }}
             >
               {error}
@@ -340,7 +341,7 @@ export default function App() {
             style={{
               background: "#09090b",
               color: "#ffffff",
-              border: "2px solid #eab308",
+              border: "1.5px solid #eab308",
               borderRadius: "14px",
               padding: "18px",
               marginBottom: "20px",
@@ -354,14 +355,14 @@ export default function App() {
                 gap: "10px",
                 paddingBottom: "10px",
                 marginBottom: "12px",
-                borderBottom: "1px solid #eab308",
+                borderBottom: "1.5px solid #eab308",
               }}
             >
               <span
                 style={{
                   fontSize: "13px",
-                  fontWeight: 700,
-                  color: "#eab308",
+                  fontWeight: 600,
+                  color: "#ffffff",
                 }}
               >
                 Recommended Learning Path
@@ -372,11 +373,11 @@ export default function App() {
                 style={{
                   padding: "6px 12px",
                   fontSize: "12.5px",
-                  fontWeight: 700,
+                  fontWeight: 600,
                   borderRadius: "8px",
-                  border: "1px solid #eab308",
-                  background: copied ? "#eab308" : "#ffffff",
-                  color: "#09090b",
+                  border: "1.5px solid #eab308",
+                  background: copied ? "#eab308" : "#09090b",
+                  color: "#ffffff",
                   cursor: "pointer",
                 }}
               >
@@ -400,9 +401,9 @@ export default function App() {
         {courses.length > 0 && (
           <section
             style={{
-              background: "#ffffff",
-              color: "#09090b",
-              border: "1px solid #eab308",
+              background: "#09090b",
+              color: "#ffffff",
+              border: "1.5px solid #eab308",
               borderRadius: "14px",
               padding: "18px",
             }}
@@ -416,18 +417,18 @@ export default function App() {
                 marginBottom: "12px",
               }}
             >
-              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#09090b" }}>
+              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}>
                 Available Courses
               </h2>
               <span
                 style={{
                   fontSize: "12.5px",
-                  fontWeight: 700,
+                  fontWeight: 600,
                   padding: "4px 10px",
                   borderRadius: "999px",
                   background: "#09090b",
-                  color: "#eab308",
-                  border: "1px solid #eab308",
+                  color: "#ffffff",
+                  border: "1.5px solid #eab308",
                 }}
               >
                 {filteredCourses.length} / {courses.length}
@@ -446,9 +447,9 @@ export default function App() {
                 fontSize: "14.5px",
                 marginBottom: "14px",
                 borderRadius: "10px",
-                border: "1.5px solid #09090b",
-                background: "#ffffff",
-                color: "#09090b",
+                border: "1.5px solid #eab308",
+                background: "#09090b",
+                color: "#ffffff",
               }}
             />
 
@@ -466,15 +467,15 @@ export default function App() {
                     style={{
                       padding: "12px 14px",
                       borderRadius: "10px",
-                      border: "1.5px solid #09090b",
-                      background: "#ffffff",
+                      border: "1.5px solid #eab308",
+                      background: "#09090b",
                     }}
                   >
                     <div
                       style={{
                         fontWeight: 700,
                         fontSize: "14.5px",
-                        color: "#09090b",
+                        color: "#ffffff",
                       }}
                     >
                       {c.title || c.name || `Course ${idx + 1}`}
@@ -484,7 +485,7 @@ export default function App() {
                         style={{
                           margin: "4px 0 0",
                           fontSize: "13.5px",
-                          color: "#09090b",
+                          color: "#ffffff",
                           lineHeight: 1.45,
                         }}
                       >
@@ -498,9 +499,8 @@ export default function App() {
               <p
                 style={{
                   margin: 0,
-                  color: "#09090b",
+                  color: "#ffffff",
                   fontSize: "14px",
-                  fontWeight: 600,
                 }}
               >
                 No courses match "{courseSearch}".
