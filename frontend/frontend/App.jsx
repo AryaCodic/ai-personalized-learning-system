@@ -8,4 +8,92 @@ export default function App() {
   const [courses, setCourses] = useState([]);
   const [statusMsg, setStatusMsg] = useState("Checking API...");
   const [loading, setLoading] = useState(false);
-  const [error, set
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/`)
+      .then((res) => res.json())
+      .then((data) => setStatusMsg(data.status || "API connected"))
+      .catch(() => setStatusMsg("Waking up server or offline"));
+
+    fetch(`${API_BASE_URL}/api/courses`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (Array.isArray(data)) setCourses(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleRecommend = async (e) => {
+    e.preventDefault();
+    setError("");
+    setRecommendation("");
+
+    if (!userGoal.trim()) {
+      setError("Please enter your learning goal first.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userGoal: userGoal.trim() }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not fetch recommendation.");
+      } else {
+        setRecommendation(data.recommendation || "");
+      }
+    } catch {
+      setError("Network error while reaching the API.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div style={{ maxWidth: "760px", margin: "32px auto", padding: "16px", fontFamily: "sans-serif" }}>
+      <h1>AI Course Recommendation System</h1>
+      <p><strong>Backend Status:</strong> {statusMsg}</p>
+
+      <form onSubmit={handleRecommend} style={{ display: "flex", gap: "8px", marginBottom: "20px" }}>
+        <input
+          type="text"
+          value={userGoal}
+          onChange={(e) => setUserGoal(e.target.value)}
+          placeholder="e.g., Learn Python, ML, and backend APIs"
+          style={{ flex: 1, padding: "10px", fontSize: "16px" }}
+        />
+        <button type="submit" disabled={loading} style={{ padding: "10px 18px", fontSize: "16px" }}>
+          {loading ? "Thinking..." : "Get Recommendations"}
+        </button>
+      </form>
+
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
+
+      {recommendation && (
+        <div style={{ background: "#111827", color: "#f9fafb", padding: "16px", borderRadius: "8px", whiteSpace: "pre-wrap" }}>
+          {recommendation}
+        </div>
+      )}
+
+      {courses.length > 0 && (
+        <div style={{ marginTop: "28px" }}>
+          <h2>Available Courses ({courses.length})</h2>
+          <ul>
+            {courses.map((c, idx) => (
+              <li key={c.id || idx}>
+                <strong>{c.title || c.name || `Course ${idx + 1}`}</strong>
+                {c.description ? ` — ${c.description}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
