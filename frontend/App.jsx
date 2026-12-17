@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import ReactMarkdown from "react-markdown";
 
 const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
 
@@ -60,13 +61,16 @@ export default function App() {
       <h1>AI Course Recommendation System</h1>
       <p><strong>Backend Status:</strong> {statusMsg}</p>
 
-      <form onSubmit={handleRecommend} style={{ display: "flex", gap: "8px", marginBottom: "20px" }}>
+      <form
+        onSubmit={handleRecommend}
+        style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "20px" }}
+      >
         <input
           type="text"
           value={userGoal}
           onChange={(e) => setUserGoal(e.target.value)}
           placeholder="e.g., Learn Python, ML, and backend APIs"
-          style={{ flex: 1, padding: "10px", fontSize: "16px" }}
+          style={{ flex: "1 1 220px", padding: "10px", fontSize: "16px" }}
         />
         <button type="submit" disabled={loading} style={{ padding: "10px 18px", fontSize: "16px" }}>
           {loading ? "Thinking..." : "Get Recommendations"}
@@ -76,8 +80,17 @@ export default function App() {
       {error && <p style={{ color: "crimson" }}>{error}</p>}
 
       {recommendation && (
-        <div style={{ background: "#111827", color: "#f9fafb", padding: "16px", borderRadius: "8px", whiteSpace: "pre-wrap" }}>
-          {recommendation}
+        <div
+          style={{
+            background: "#111827",
+            color: "#f9fafb",
+            padding: "16px",
+            borderRadius: "8px",
+            lineHeight: 1.6,
+            overflowX: "auto",
+          }}
+        >
+          <ReactMarkdown>{recommendation}</ReactMarkdown>
         </div>
       )}
 
