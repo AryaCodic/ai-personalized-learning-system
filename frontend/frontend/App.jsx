@@ -5,6 +5,7 @@ const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
 const YOUTUBE_API_KEY = ""; // Optional: add YouTube Data API v3 key for live video results
 const MAX_GOAL_CHARS = 300;
 const LOGO_IMAGE_SRC = "/corsathi-logo.png";
+const BACKGROUND_IMAGE_SRC = "/corsathi-bg.jpg";
 
 const QUICK_GOALS = [
   "Learn Python",
@@ -75,7 +76,7 @@ function CourseArtwork({ courseName, category, level }) {
         height: "152px",
         borderRadius: "10px",
         border: "1.5px solid #eab308",
-        background: "#09090b",
+        background: "rgba(9, 9, 11, 0.88)",
         overflow: "hidden",
         display: "flex",
         alignItems: "center",
@@ -352,6 +353,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [logoImageFailed, setLogoImageFailed] = useState(false);
+  const [bgImageFailed, setBgImageFailed] = useState(false);
 
   // Slideshow state for all courses
   const [slideIndex, setSlideIndex] = useState(0);
@@ -758,13 +760,30 @@ export default function App() {
     <div
       style={{
         minHeight: "100vh",
-        background: "#09090b",
+        backgroundColor: "#09090b",
+        backgroundImage: bgImageFailed
+          ? "none"
+          : `linear-gradient(rgba(9, 9, 11, 0.32), rgba(9, 9, 11, 0.45)), url("${BACKGROUND_IMAGE_SRC}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundAttachment: "fixed",
         color: "#ffffff",
         fontFamily:
           "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
         padding: "16px 14px 48px",
+        position: "relative",
       }}
     >
+      {!bgImageFailed && (
+        <img
+          src={BACKGROUND_IMAGE_SRC}
+          alt=""
+          aria-hidden="true"
+          onError={() => setBgImageFailed(true)}
+          style={{ display: "none" }}
+        />
+      )}
+
       <style>{`
         * {
           box-shadow: none !important;
@@ -818,7 +837,7 @@ export default function App() {
                 height: "38px",
                 borderRadius: "10px",
                 border: "1.5px solid #eab308",
-                background: "#09090b",
+                background: "rgba(9, 9, 11, 0.88)",
                 color: "#ffffff",
                 fontSize: "20px",
                 lineHeight: 1,
@@ -839,7 +858,7 @@ export default function App() {
                   top: "44px",
                   left: 0,
                   minWidth: "175px",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.96)",
                   border: "1.5px solid #eab308",
                   borderRadius: "12px",
                   padding: "6px",
@@ -871,7 +890,7 @@ export default function App() {
                     padding: "9px 10px",
                     borderRadius: "8px",
                     border: "none",
-                    background: "#09090b",
+                    background: "transparent",
                     color: "#ffffff",
                     fontSize: "13.5px",
                     fontWeight: 500,
@@ -891,7 +910,7 @@ export default function App() {
                     padding: "9px 10px",
                     borderRadius: "8px",
                     border: "none",
-                    background: "#09090b",
+                    background: "transparent",
                     color: "#ffffff",
                     fontSize: "13.5px",
                     fontWeight: 500,
@@ -911,7 +930,7 @@ export default function App() {
                     padding: "9px 10px",
                     borderRadius: "8px",
                     border: "none",
-                    background: "#09090b",
+                    background: "transparent",
                     color: "#ffffff",
                     fontSize: "13.5px",
                     fontWeight: 500,
@@ -936,7 +955,7 @@ export default function App() {
               padding: "8px 12px",
               borderRadius: "10px",
               border: "1.5px solid #eab308",
-              background: "#09090b",
+              background: "rgba(9, 9, 11, 0.88)",
               color: "#ffffff",
               fontSize: "12.5px",
               textAlign: "center",
@@ -950,7 +969,7 @@ export default function App() {
         {authModalMode && (
           <section
             style={{
-              background: "#09090b",
+              background: "rgba(9, 9, 11, 0.88)",
               color: "#ffffff",
               border: "1.5px solid #eab308",
               borderRadius: "14px",
@@ -976,7 +995,7 @@ export default function App() {
                   padding: "5px 10px",
                   borderRadius: "8px",
                   border: "1.5px solid #eab308",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                   fontSize: "12px",
                   cursor: "pointer",
@@ -1003,7 +1022,7 @@ export default function App() {
                     fontSize: "14px",
                     borderRadius: "10px",
                     border: "1.5px solid #eab308",
-                    background: "#09090b",
+                    background: "rgba(9, 9, 11, 0.88)",
                     color: "#ffffff",
                   }}
                 />
@@ -1020,7 +1039,7 @@ export default function App() {
                   fontSize: "14px",
                   borderRadius: "10px",
                   border: "1.5px solid #eab308",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                 }}
               />
@@ -1036,7 +1055,7 @@ export default function App() {
                   fontSize: "14px",
                   borderRadius: "10px",
                   border: "1.5px solid #eab308",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                 }}
               />
@@ -1099,7 +1118,7 @@ export default function App() {
                   fontWeight: 600,
                   borderRadius: "10px",
                   border: "1.5px solid #eab308",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                   display: "flex",
                   alignItems: "center",
@@ -1128,7 +1147,7 @@ export default function App() {
                   fontWeight: 600,
                   borderRadius: "10px",
                   border: "1.5px solid #eab308",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                   display: "flex",
                   alignItems: "center",
@@ -1183,7 +1202,7 @@ export default function App() {
         {/* Goal Input Card */}
         <section
           style={{
-            background: "#09090b",
+            background: "rgba(9, 9, 11, 0.88)",
             color: "#ffffff",
             border: "1.5px solid #eab308",
             borderRadius: "14px",
@@ -1201,7 +1220,7 @@ export default function App() {
                   padding: "6px 8px 6px 14px",
                   borderRadius: "10px",
                   border: "1.5px solid #eab308",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                 }}
               >
                 <input
@@ -1234,7 +1253,7 @@ export default function App() {
                     height: "36px",
                     borderRadius: "8px",
                     border: "1.5px solid #eab308",
-                    background: listening ? "#eab308" : "#09090b",
+                    background: listening ? "#eab308" : "rgba(9, 9, 11, 0.88)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -1255,7 +1274,7 @@ export default function App() {
                     height: "36px",
                     borderRadius: "8px",
                     border: "1.5px solid #eab308",
-                    background: "#09090b",
+                    background: "rgba(9, 9, 11, 0.88)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -1285,7 +1304,7 @@ export default function App() {
                     padding: "8px 10px",
                     borderRadius: "10px",
                     border: "1.5px solid #eab308",
-                    background: "#09090b",
+                    background: "rgba(9, 9, 11, 0.88)",
                   }}
                 >
                   <div
@@ -1328,7 +1347,7 @@ export default function App() {
                       fontSize: "12px",
                       borderRadius: "6px",
                       border: "1px solid #eab308",
-                      background: "#09090b",
+                      background: "rgba(9, 9, 11, 0.88)",
                       color: "#ffffff",
                       cursor: "pointer",
                       flexShrink: 0,
@@ -1388,7 +1407,7 @@ export default function App() {
                       fontWeight: 600,
                       borderRadius: "10px",
                       border: "1.5px solid #eab308",
-                      background: "#09090b",
+                      background: "rgba(9, 9, 11, 0.88)",
                       color: "#ffffff",
                       cursor: loading ? "not-allowed" : "pointer",
                     }}
@@ -1421,7 +1440,7 @@ export default function App() {
                   fontWeight: 500,
                   borderRadius: "999px",
                   border: "1.5px solid #eab308",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                   cursor: loading ? "not-allowed" : "pointer",
                   textAlign: "left",
@@ -1439,7 +1458,7 @@ export default function App() {
                 marginTop: "14px",
                 padding: "11px 13px",
                 borderRadius: "10px",
-                background: "#09090b",
+                background: "rgba(9, 9, 11, 0.88)",
                 border: "1.5px solid #eab308",
                 color: "#ffffff",
                 fontSize: "14px",
@@ -1454,7 +1473,7 @@ export default function App() {
         {recommendation && (
           <section
             style={{
-              background: "#09090b",
+              background: "rgba(9, 9, 11, 0.88)",
               color: "#ffffff",
               border: "1.5px solid #eab308",
               borderRadius: "14px",
@@ -1491,7 +1510,7 @@ export default function App() {
                   fontWeight: 600,
                   borderRadius: "8px",
                   border: "1.5px solid #eab308",
-                  background: copied ? "#eab308" : "#09090b",
+                  background: copied ? "#eab308" : "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                   cursor: "pointer",
                 }}
@@ -1516,7 +1535,7 @@ export default function App() {
         {selectedCourse && (
           <section
             style={{
-              background: "#09090b",
+              background: "rgba(9, 9, 11, 0.88)",
               color: "#ffffff",
               border: "1.5px solid #eab308",
               borderRadius: "14px",
@@ -1587,7 +1606,7 @@ export default function App() {
                   fontWeight: 600,
                   borderRadius: "8px",
                   border: "1.5px solid #eab308",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                   cursor: "pointer",
                 }}
@@ -1653,7 +1672,7 @@ export default function App() {
                         padding: "10px 12px",
                         borderRadius: "10px",
                         border: "1.5px solid #eab308",
-                        background: "#09090b",
+                        background: "rgba(9, 9, 11, 0.88)",
                         color: "#ffffff",
                         textDecoration: "none",
                       }}
@@ -1705,7 +1724,7 @@ export default function App() {
         {courses.length > 0 && (
           <section
             style={{
-              background: "#09090b",
+              background: "rgba(9, 9, 11, 0.88)",
               color: "#ffffff",
               border: "1.5px solid #eab308",
               borderRadius: "14px",
@@ -1731,7 +1750,7 @@ export default function App() {
                   fontWeight: 600,
                   padding: "4px 10px",
                   borderRadius: "999px",
-                  background: "#09090b",
+                  background: "rgba(9, 9, 11, 0.88)",
                   color: "#ffffff",
                   border: "1.5px solid #eab308",
                 }}
@@ -1753,7 +1772,7 @@ export default function App() {
                 marginBottom: "14px",
                 borderRadius: "10px",
                 border: "1.5px solid #eab308",
-                background: "#09090b",
+                background: "rgba(9, 9, 11, 0.88)",
                 color: "#ffffff",
               }}
             />
@@ -1780,7 +1799,7 @@ export default function App() {
                       padding: "12px 14px",
                       borderRadius: "10px",
                       border: "1.5px solid #eab308",
-                      background: "#09090b",
+                      background: "rgba(9, 9, 11, 0.88)",
                       cursor: "pointer",
                       color: "#ffffff",
                       flexShrink: 0,
@@ -1828,7 +1847,7 @@ export default function App() {
         {courses.length > 0 && activeSlideCourse && (
           <section
             style={{
-              background: "#09090b",
+              background: "rgba(9, 9, 11, 0.88)",
               color: "#ffffff",
               border: "1.5px solid #eab308",
               borderRadius: "14px",
@@ -1913,7 +1932,7 @@ export default function App() {
                     fontWeight: 600,
                     borderRadius: "8px",
                     border: "1.5px solid #eab308",
-                    background: "#09090b",
+                    background: "rgba(9, 9, 11, 0.88)",
                     color: "#ffffff",
                     cursor: "pointer",
                   }}
@@ -1929,7 +1948,7 @@ export default function App() {
                     fontWeight: 600,
                     borderRadius: "8px",
                     border: "1.5px solid #eab308",
-                    background: "#09090b",
+                    background: "rgba(9, 9, 11, 0.88)",
                     color: "#ffffff",
                     cursor: "pointer",
                   }}
@@ -1948,7 +1967,7 @@ export default function App() {
                     fontWeight: 600,
                     borderRadius: "8px",
                     border: "1.5px solid #eab308",
-                    background: autoPlaySlides ? "#eab308" : "#09090b",
+                    background: autoPlaySlides ? "#eab308" : "rgba(9, 9, 11, 0.88)",
                     color: "#ffffff",
                     cursor: "pointer",
                   }}
@@ -1964,7 +1983,7 @@ export default function App() {
                     fontWeight: 700,
                     borderRadius: "8px",
                     border: "1.5px solid #eab308",
-                    background: "#09090b",
+                    background: "rgba(9, 9, 11, 0.88)",
                     color: "#eab308",
                     cursor: "pointer",
                   }}
@@ -1998,7 +2017,7 @@ export default function App() {
                       fontWeight: isActive ? 700 : 500,
                       borderRadius: "999px",
                       border: "1.5px solid #eab308",
-                      background: isActive ? "#eab308" : "#09090b",
+                      background: isActive ? "#eab308" : "rgba(9, 9, 11, 0.88)",
                       color: "#ffffff",
                       whiteSpace: "nowrap",
                       cursor: "pointer",
