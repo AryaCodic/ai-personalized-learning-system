@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 
 const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
@@ -12,6 +12,163 @@ const QUICK_GOALS = [
   "Full-stack Web with Node.js",
   "Data Analysis with Pandas & SQL",
 ];
+
+function getCourseVisualTheme(category = "", courseName = "") {
+  const text = `${category} ${courseName}`.toLowerCase();
+
+  if (text.includes("finance") || text.includes("business") || text.includes("econ") || text.includes("sales")) {
+    return {
+      badge: "FINANCE & STRATEGY",
+      glyph: "₹ / %",
+      accent: "#eab308",
+      motif: "bars",
+    };
+  }
+  if (text.includes("engineering") || text.includes("circuit") || text.includes("fluid") || text.includes("cad") || text.includes("thermo") || text.includes("control")) {
+    return {
+      badge: "CORE ENGINEERING",
+      glyph: "⚙",
+      accent: "#eab308",
+      motif: "grid",
+    };
+  }
+  if (text.includes("design") || text.includes("video") || text.includes("color") || text.includes("photo") || text.includes("3d") || text.includes("brand")) {
+    return {
+      badge: "DESIGN & MEDIA",
+      glyph: "✦",
+      accent: "#eab308",
+      motif: "frame",
+    };
+  }
+  if (text.includes("health") || text.includes("bio") || text.includes("anatomy") || text.includes("nutrition") || text.includes("pharma") || text.includes("mental")) {
+    return {
+      badge: "HEALTH & SCIENCES",
+      glyph: "✚",
+      accent: "#eab308",
+      motif: "pulse",
+    };
+  }
+  if (text.includes("law") || text.includes("humanities") || text.includes("psych") || text.includes("speaking") || text.includes("writing") || text.includes("ethics") || text.includes("geopolit")) {
+    return {
+      badge: "HUMANITIES & LAW",
+      glyph: "§",
+      accent: "#eab308",
+      motif: "chapters",
+    };
+  }
+  return {
+    badge: "TECH & AI",
+    glyph: "</>",
+    accent: "#eab308",
+    motif: "code",
+  };
+}
+
+function CourseArtwork({ courseName, category, level }) {
+  const theme = getCourseVisualTheme(category, courseName);
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "152px",
+        borderRadius: "10px",
+        border: "1.5px solid #eab308",
+        background: "#09090b",
+        overflow: "hidden",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "14px 16px",
+        boxSizing: "border-box",
+      }}
+    >
+      <svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 400 160"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          inset: 0,
+          opacity: 0.22,
+          pointerEvents: "none",
+        }}
+      >
+        <line x1="0" y1="32" x2="400" y2="32" stroke="#eab308" strokeWidth="1" />
+        <line x1="0" y1="80" x2="400" y2="80" stroke="#eab308" strokeWidth="1" />
+        <line x1="0" y1="128" x2="400" y2="128" stroke="#eab308" strokeWidth="1" />
+        <line x1="80" y1="0" x2="80" y2="160" stroke="#eab308" strokeWidth="1" />
+        <line x1="200" y1="0" x2="200" y2="160" stroke="#eab308" strokeWidth="1" />
+        <line x1="320" y1="0" x2="320" y2="160" stroke="#eab308" strokeWidth="1" />
+        <circle cx="330" cy="80" r="52" fill="none" stroke="#eab308" strokeWidth="1.5" />
+        <circle cx="330" cy="80" r="30" fill="none" stroke="#eab308" strokeWidth="1.5" />
+      </svg>
+
+      <div style={{ position: "relative", zIndex: 1, maxWidth: "68%" }}>
+        <div
+          style={{
+            display: "inline-block",
+            fontSize: "10.5px",
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            padding: "3px 8px",
+            borderRadius: "999px",
+            border: "1px solid #eab308",
+            color: "#eab308",
+            marginBottom: "8px",
+          }}
+        >
+          {theme.badge}
+        </div>
+        <div
+          style={{
+            fontSize: "16.5px",
+            fontWeight: 800,
+            lineHeight: 1.25,
+            color: "#ffffff",
+          }}
+        >
+          {courseName}
+        </div>
+        <div
+          style={{
+            marginTop: "6px",
+            fontSize: "12px",
+            color: "#ffffff",
+            opacity: 0.8,
+          }}
+        >
+          {category || "General"} • {level || "All Levels"}
+        </div>
+      </div>
+
+      <div
+        aria-hidden="true"
+        style={{
+          position: "relative",
+          zIndex: 1,
+          width: "68px",
+          height: "68px",
+          borderRadius: "16px",
+          border: "1.5px solid #eab308",
+          background: "#09090b",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "#eab308",
+          fontSize: theme.glyph.length > 2 ? "15px" : "26px",
+          fontWeight: 800,
+          flexShrink: 0,
+        }}
+      >
+        {theme.glyph}
+      </div>
+    </div>
+  );
+}
 
 function CorSathiEmblem({ imageFailed, onImageError }) {
   if (!imageFailed) {
@@ -196,6 +353,10 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [logoImageFailed, setLogoImageFailed] = useState(false);
 
+  // Slideshow state for all courses
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [autoPlaySlides, setAutoPlaySlides] = useState(true);
+
   // Voice-to-text & picture search state
   const [listening, setListening] = useState(false);
   const [pickedImage, setPickedImage] = useState(null); // { name, previewUrl }
@@ -228,6 +389,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!autoPlaySlides || courses.length <= 1) return;
+    const timer = setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % courses.length);
+    }, 3600);
+    return () => clearInterval(timer);
+  }, [autoPlaySlides, courses.length]);
+
+  useEffect(() => {
     return () => {
       if (recognitionRef.current) {
         try {
@@ -241,6 +410,11 @@ export default function App() {
       }
     };
   }, [pickedImage]);
+
+  const activeSlideCourse = useMemo(() => {
+    if (courses.length === 0) return null;
+    return courses[slideIndex % courses.length];
+  }, [courses, slideIndex]);
 
   const completeSocialLogin = (providerName, displayName, email) => {
     const userData = {
@@ -526,6 +700,16 @@ export default function App() {
     }
   };
 
+  const handlePrevSlide = () => {
+    if (courses.length === 0) return;
+    setSlideIndex((prev) => (prev - 1 + courses.length) % courses.length);
+  };
+
+  const handleNextSlide = () => {
+    if (courses.length === 0) return;
+    setSlideIndex((prev) => (prev + 1) % courses.length);
+  };
+
   const handleRecommend = async (e) => {
     e.preventDefault();
     await fetchRecommendation(userGoal);
@@ -563,6 +747,12 @@ export default function App() {
     const desc = (c.description || "").toLowerCase();
     return title.includes(q) || category.includes(q) || desc.includes(q);
   });
+
+  const activeSlideName =
+    activeSlideCourse?.course_name ||
+    activeSlideCourse?.title ||
+    activeSlideCourse?.name ||
+    `Course ${(slideIndex % Math.max(courses.length, 1)) + 1}`;
 
   return (
     <div
@@ -1520,6 +1710,7 @@ export default function App() {
               border: "1.5px solid #eab308",
               borderRadius: "14px",
               padding: "18px",
+              marginBottom: "18px",
             }}
           >
             <div
@@ -1630,6 +1821,195 @@ export default function App() {
                 No courses match "{courseSearch}".
               </p>
             )}
+          </section>
+        )}
+
+        {/* Course Spotlight Slideshow Section in the Lower Area */}
+        {courses.length > 0 && activeSlideCourse && (
+          <section
+            style={{
+              background: "#09090b",
+              color: "#ffffff",
+              border: "1.5px solid #eab308",
+              borderRadius: "14px",
+              padding: "18px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                marginBottom: "12px",
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#ffffff" }}>
+                Course Spotlight Slideshow
+              </h2>
+              <span
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  border: "1.5px solid #eab308",
+                  color: "#ffffff",
+                }}
+              >
+                {(slideIndex % courses.length) + 1} / {courses.length}
+              </span>
+            </div>
+
+            <div
+              onClick={() => handleCourseClick(activeSlideCourse)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleCourseClick(activeSlideCourse);
+                }
+              }}
+              style={{ cursor: "pointer" }}
+            >
+              <CourseArtwork
+                courseName={activeSlideName}
+                category={activeSlideCourse.category}
+                level={activeSlideCourse.difficulty_level}
+              />
+
+              {activeSlideCourse.description && (
+                <p
+                  style={{
+                    margin: "12px 0 0",
+                    fontSize: "13.5px",
+                    lineHeight: 1.5,
+                    color: "#ffffff",
+                  }}
+                >
+                  {activeSlideCourse.description}
+                </p>
+              )}
+            </div>
+
+            {/* Slideshow Controls */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                marginTop: "14px",
+              }}
+            >
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  onClick={handlePrevSlide}
+                  style={{
+                    padding: "7px 12px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    borderRadius: "8px",
+                    border: "1.5px solid #eab308",
+                    background: "#09090b",
+                    color: "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextSlide}
+                  style={{
+                    padding: "7px 12px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    borderRadius: "8px",
+                    border: "1.5px solid #eab308",
+                    background: "#09090b",
+                    color: "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  Next
+                </button>
+              </div>
+
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  onClick={() => setAutoPlaySlides((prev) => !prev)}
+                  style={{
+                    padding: "7px 12px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    borderRadius: "8px",
+                    border: "1.5px solid #eab308",
+                    background: autoPlaySlides ? "#eab308" : "#09090b",
+                    color: "#ffffff",
+                    cursor: "pointer",
+                  }}
+                >
+                  {autoPlaySlides ? "Pause" : "Auto Play"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCourseClick(activeSlideCourse)}
+                  style={{
+                    padding: "7px 12px",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    borderRadius: "8px",
+                    border: "1.5px solid #eab308",
+                    background: "#09090b",
+                    color: "#eab308",
+                    cursor: "pointer",
+                  }}
+                >
+                  Explore
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Course Jump Strip */}
+            <div
+              style={{
+                display: "flex",
+                gap: "6px",
+                overflowX: "auto",
+                marginTop: "12px",
+                paddingBottom: "4px",
+              }}
+            >
+              {courses.map((c, i) => {
+                const label = c.course_name || c.title || c.name || `#${i + 1}`;
+                const isActive = i === slideIndex % courses.length;
+                return (
+                  <button
+                    key={c.id || i}
+                    type="button"
+                    onClick={() => setSlideIndex(i)}
+                    style={{
+                      padding: "5px 10px",
+                      fontSize: "11.5px",
+                      fontWeight: isActive ? 700 : 500,
+                      borderRadius: "999px",
+                      border: "1.5px solid #eab308",
+                      background: isActive ? "#eab308" : "#09090b",
+                      color: "#ffffff",
+                      whiteSpace: "nowrap",
+                      cursor: "pointer",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {i + 1}. {label}
+                  </button>
+                );
+              })}
+            </div>
           </section>
         )}
       </div>
