@@ -30,6 +30,36 @@ function hashText(str = "") {
   return hash >>> 0;
 }
 
+function generateUniqueUserId(identifier = "") {
+  const randomPart = Math.floor(100000 + Math.random() * 900000);
+  const tag = (identifier || "USR")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 3)
+    .toUpperCase()
+    .padEnd(3, "X");
+  return `CS-${tag}-${randomPart}`;
+}
+
+function generateUniquePassword(seedText = "") {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#!";
+  const base = hashText(`${seedText}${Date.now()}${Math.random()}`);
+  let pwd = "";
+  let state = base;
+  for (let i = 0; i < 10; i += 1) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    pwd += chars[state % chars.length];
+  }
+  return `${pwd}#9`;
+}
+
+function normalizeContact(value = "") {
+  const trimmed = value.trim();
+  if (/^\+?\d[\d\s-]{6,15}$/.test(trimmed)) {
+    return trimmed.replace(/[^\d+]/g, "");
+  }
+  return trimmed.toLowerCase();
+}
+
 function getSubjectCompletionEstimate(
   courseName = "Subject",
   category = "General",
@@ -660,12 +690,27 @@ export default function App() {
   const recognitionRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // Top-left three-dot menu & auth modal state
+  // Top-left three-dot menu & auth + OTP + unique user password state
   const [menuOpen, setMenuOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState(null);
+  const [authModalMode, setAuthModalMode] = useState(null); // null | "login" | "signin"
+  const [authMethod, setAuthMethod] = useState("password"); // "password" | "otp"
   const [authName, setAuthName] = useState("");
-  const [authEmail, setAuthEmail] = useState("");
+  const [authContact, setAuthContact] = useState(""); // Email or Phone Number (or User ID on login)
   const [authPassword, setAuthPassword] = useState("");
+  const [otpInput, setOtpInput] = useState("");
+  const [generatedOtp, setGeneratedOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
+
+  const [registeredUsers, setRegisteredUsers] = useState(() => {
+    try {
+      const saved = localStorage.getItem("corsathi_users_db");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem("corsathi_user");
@@ -755,71 +800,240 @@ export default function App() {
     return title.includes(q) || category.includes(q) || desc.includes(q);
   });
 
-  const completeSocialLogin = (providerName, displayName, email) => {
-    const userData = {
-      name: displayName,
-      email,
-      provider: providerName,
-    };
+  const persistSessionUser = (userData) => {
     setCurrentUser(userData);
     try {
       localStorage.setItem("corsathi_user", JSON.stringify(userData));
     } catch {
       // Ignore storage restrictions
     }
-    setAuthMessage(`Signed in with ${providerName} as ${userData.name}.`);
+  };
+
+  const completeSocialLogin = (providerName, displayName, contact) => {
+    const userData = {
+      name: displayName,
+      contact,
+      userId: generateUniqueUserId(displayName),
+      provider: providerName,
+    };
+    persistSessionUser(userData);
+    setAuthMessage(
+      `Signed in with ${providerName} as ${userData.name} (${userData.userId}).`
+    );
     setAuthModalMode(null);
     setAuthName("");
-    setAuthEmail("");
+    setAuthContact("");
     setAuthPassword("");
+    setOtpInput("");
+    setOtpSent(false);
+    setOtpVerified(false);
+    setGeneratedOtp("");
     setError("");
-    setTimeout(() => setAuthMessage(""), 3000);
+    setTimeout(() => setAuthMessage(""), 3500);
   };
 
   const openAuthModal = (mode) => {
     setAuthModalMode(mode);
+    setAuthMethod(mode === "signin" ? "password" : "password");
     setMenuOpen(false);
+    setOtpInput("");
+    setOtpSent(false);
+    setOtpVerified(false);
+    setGeneratedOtp("");
+    setError("");
+  };
+
+  const handleSendOtp = () => {
+    const cleanContact = normalizeContact(authContact);
+    if (!cleanContact || cleanContact.length < 5) {
+      setError("Please enter a valid email address or mobile number first.");
+      return;
+    }
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    setGeneratedOtp(code);
+    setOtpInput("");
+    setOtpSent(true);
+    setOtpVerified(false);
+    setError("");
+  };
+
+  const handleVerifyOtp = () => {
+    if (!otpSent) {
+      setError("Please tap Send OTP first.");
+      return;
+    }
+    if (otpInput.trim() !== generatedOtp) {
+      setError("Invalid OTP. Please check the 6-digit code and try again.");
+      return;
+    }
+    setOtpVerified(true);
     setError("");
   };
 
   const handleAuthSubmit = (e) => {
     e.preventDefault();
-    const cleanEmail = authEmail.trim();
-    if (!cleanEmail || !authPassword.trim()) {
-      setError("Please enter both email and password.");
-      return;
-    }
-    if (authModalMode === "signin" && !authName.trim()) {
-      setError("Please enter your name to sign in.");
+    const cleanContact = normalizeContact(authContact);
+
+    if (!cleanContact) {
+      setError("Please enter your email address, phone number, or User ID.");
       return;
     }
 
-    const userData = {
-      name:
-        authModalMode === "signin"
-          ? authName.trim()
-          : cleanEmail.split("@")[0] || "Learner",
-      email: cleanEmail,
-    };
+    // SIGN IN (New User Registration with Unique Password + User ID + Optional OTP)
+    if (authModalMode === "signin") {
+      if (!authName.trim()) {
+        setError("Please enter your name to sign in.");
+        return;
+      }
 
-    setCurrentUser(userData);
-    try {
-      localStorage.setItem("corsathi_user", JSON.stringify(userData));
-    } catch {
-      // Ignore storage restrictions
+      const pwd = authPassword.trim();
+      if (!pwd || pwd.length < 6) {
+        setError(
+          "Please set a unique password (at least 6 characters) or tap Generate Unique."
+        );
+        return;
+      }
+
+      // Ensure password is unique across existing users
+      const passwordTaken = registeredUsers.some(
+        (u) => u.password === pwd && u.contact !== cleanContact
+      );
+      if (passwordTaken) {
+        setError(
+          "This password is already used by another account. Please pick a unique password or tap Generate Unique."
+        );
+        return;
+      }
+
+      if (authMethod === "otp" && !otpVerified) {
+        setError("Please send and verify the OTP for your email or phone number.");
+        return;
+      }
+
+      const existingByContact = registeredUsers.find(
+        (u) => u.contact === cleanContact
+      );
+      const uniqueUserId =
+        existingByContact?.userId || generateUniqueUserId(authName.trim());
+
+      const newUserRecord = {
+        userId: uniqueUserId,
+        name: authName.trim(),
+        contact: cleanContact,
+        password: pwd,
+        verifiedOtp: authMethod === "otp" ? otpVerified : false,
+      };
+
+      const updatedDb = [
+        ...registeredUsers.filter((u) => u.contact !== cleanContact),
+        newUserRecord,
+      ];
+      setRegisteredUsers(updatedDb);
+      try {
+        localStorage.setItem("corsathi_users_db", JSON.stringify(updatedDb));
+      } catch {
+        // Ignore storage restrictions
+      }
+
+      persistSessionUser({
+        name: newUserRecord.name,
+        contact: newUserRecord.contact,
+        userId: newUserRecord.userId,
+        uniquePassword: newUserRecord.password,
+      });
+
+      setAuthMessage(
+        `Account created! User ID: ${newUserRecord.userId} | Password: ${newUserRecord.password}`
+      );
+      setAuthModalMode(null);
+      setAuthName("");
+      setAuthContact("");
+      setAuthPassword("");
+      setOtpInput("");
+      setOtpSent(false);
+      setOtpVerified(false);
+      setGeneratedOtp("");
+      setError("");
+      setTimeout(() => setAuthMessage(""), 5000);
+      return;
     }
 
-    setAuthMessage(
-      authModalMode === "signin"
-        ? `Signed in as ${userData.name}.`
-        : `Logged in as ${userData.name}.`
+    // LOG IN (Existing User via OTP OR Unique Password)
+    const matchedUser = registeredUsers.find(
+      (u) =>
+        u.contact === cleanContact ||
+        u.userId.toLowerCase() === cleanContact.toLowerCase()
     );
+
+    if (authMethod === "otp") {
+      if (!otpVerified) {
+        setError("Please send and verify your 6-digit OTP to log in.");
+        return;
+      }
+
+      const userData = matchedUser
+        ? {
+            name: matchedUser.name,
+            contact: matchedUser.contact,
+            userId: matchedUser.userId,
+          }
+        : {
+            name: cleanContact.split("@")[0] || "OTP Learner",
+            contact: cleanContact,
+            userId: generateUniqueUserId(cleanContact),
+          };
+
+      persistSessionUser(userData);
+      setAuthMessage(`Logged in via OTP as ${userData.name} (${userData.userId}).`);
+      setAuthModalMode(null);
+      setAuthContact("");
+      setAuthPassword("");
+      setOtpInput("");
+      setOtpSent(false);
+      setOtpVerified(false);
+      setGeneratedOtp("");
+      setError("");
+      setTimeout(() => setAuthMessage(""), 3500);
+      return;
+    }
+
+    // Password Login
+    const pwd = authPassword.trim();
+    if (!pwd) {
+      setError("Please enter your unique password.");
+      return;
+    }
+
+    if (matchedUser) {
+      if (matchedUser.password !== pwd) {
+        setError("Incorrect unique password for this account.");
+        return;
+      }
+      persistSessionUser({
+        name: matchedUser.name,
+        contact: matchedUser.contact,
+        userId: matchedUser.userId,
+      });
+      setAuthMessage(
+        `Logged in as ${matchedUser.name} (${matchedUser.userId}).`
+      );
+    } else {
+      // Allow direct first-time login if no prior record exists, assigning a unique User ID
+      const userData = {
+        name: cleanContact.split("@")[0] || "Learner",
+        contact: cleanContact,
+        userId: generateUniqueUserId(cleanContact),
+      };
+      persistSessionUser(userData);
+      setAuthMessage(`Logged in as ${userData.name} (${userData.userId}).`);
+    }
+
     setAuthModalMode(null);
     setAuthName("");
-    setAuthEmail("");
+    setAuthContact("");
     setAuthPassword("");
     setError("");
-    setTimeout(() => setAuthMessage(""), 3000);
+    setTimeout(() => setAuthMessage(""), 3500);
   };
 
   const handleSignOut = () => {
@@ -1524,7 +1738,11 @@ export default function App() {
               </div>
 
               <div style={{ fontSize: "12px", color: "#ffffff", opacity: 0.85 }}>
-                {currentUser ? `Account: ${currentUser.name}` : "Guest"}
+                {currentUser
+                  ? `Account: ${currentUser.name}${
+                      currentUser.userId ? ` (${currentUser.userId})` : ""
+                    }`
+                  : "Guest"}
               </div>
             </div>
 
@@ -1535,7 +1753,7 @@ export default function App() {
                   padding: "8px 12px",
                   borderRadius: "10px",
                   border: "1.5px solid #eab308",
-                  background: "rgba(9, 9, 11, 0.88)",
+                  background: "rgba(9, 9, 11, 0.92)",
                   color: "#ffffff",
                   fontSize: "12.5px",
                   textAlign: "center",
@@ -1545,11 +1763,11 @@ export default function App() {
               </div>
             )}
 
-            {/* Log in / Sign in Modal */}
+            {/* Log in / Sign in Modal with Mail/Phone OTP + Unique User Password */}
             {authModalMode && (
               <section
                 style={{
-                  background: "rgba(9, 9, 11, 0.88)",
+                  background: "rgba(9, 9, 11, 0.92)",
                   color: "#ffffff",
                   border: "1.5px solid #eab308",
                   borderRadius: "14px",
@@ -1565,9 +1783,24 @@ export default function App() {
                     marginBottom: "12px",
                   }}
                 >
-                  <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#ffffff" }}>
-                    {authModalMode === "signin" ? "Sign in" : "Log in"}
-                  </h2>
+                  <div>
+                    <h2
+                      style={{ margin: 0, fontSize: "1.05rem", color: "#ffffff" }}
+                    >
+                      {authModalMode === "signin"
+                        ? "Sign in (New Unique Account)"
+                        : "Log in"}
+                    </h2>
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        color: "#eab308",
+                        marginTop: "2px",
+                      }}
+                    >
+                      Mail / Phone OTP + Unique User Password
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setAuthModalMode(null)}
@@ -1585,6 +1818,62 @@ export default function App() {
                   </button>
                 </div>
 
+                {/* Auth Method Switcher: Unique Password vs Email/Phone OTP */}
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "8px",
+                    marginBottom: "12px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMethod("password");
+                      setError("");
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: "8px 10px",
+                      fontSize: "12.5px",
+                      fontWeight: 700,
+                      borderRadius: "8px",
+                      border: "1.5px solid #eab308",
+                      background:
+                        authMethod === "password"
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.88)",
+                      color: authMethod === "password" ? "#09090b" : "#ffffff",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Unique Password
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMethod("otp");
+                      setError("");
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: "8px 10px",
+                      fontSize: "12.5px",
+                      fontWeight: 700,
+                      borderRadius: "8px",
+                      border: "1.5px solid #eab308",
+                      background:
+                        authMethod === "otp"
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.88)",
+                      color: authMethod === "otp" ? "#09090b" : "#ffffff",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Mail / Phone OTP
+                  </button>
+                </div>
+
                 <form
                   onSubmit={handleAuthSubmit}
                   style={{ display: "flex", flexDirection: "column", gap: "10px" }}
@@ -1594,7 +1883,7 @@ export default function App() {
                       type="text"
                       value={authName}
                       onChange={(e) => setAuthName(e.target.value)}
-                      placeholder="Your name"
+                      placeholder="Your full name"
                       style={{
                         width: "100%",
                         boxSizing: "border-box",
@@ -1607,11 +1896,19 @@ export default function App() {
                       }}
                     />
                   )}
+
                   <input
-                    type="email"
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    placeholder="Email address"
+                    type="text"
+                    value={authContact}
+                    onChange={(e) => {
+                      setAuthContact(e.target.value);
+                      setOtpVerified(false);
+                    }}
+                    placeholder={
+                      authModalMode === "signin"
+                        ? "Email address or mobile number (e.g., name@mail.com or 9876543210)"
+                        : "Email, mobile number, or User ID (e.g., CS-ABC-123456)"
+                    }
                     style={{
                       width: "100%",
                       boxSizing: "border-box",
@@ -1623,38 +1920,152 @@ export default function App() {
                       color: "#ffffff",
                     }}
                   />
-                  <input
-                    type="password"
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    placeholder="Password"
-                    style={{
-                      width: "100%",
-                      boxSizing: "border-box",
-                      padding: "10px 12px",
-                      fontSize: "14px",
-                      borderRadius: "10px",
-                      border: "1.5px solid #eab308",
-                      background: "rgba(9, 9, 11, 0.88)",
-                      color: "#ffffff",
-                    }}
-                  />
+
+                  {authMethod === "otp" ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                      }}
+                    >
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={otpInput}
+                          onChange={(e) => setOtpInput(e.target.value)}
+                          placeholder="Enter 6-digit OTP"
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            padding: "10px 12px",
+                            fontSize: "14px",
+                            borderRadius: "10px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#ffffff",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSendOtp}
+                          style={{
+                            padding: "10px 12px",
+                            fontSize: "12.5px",
+                            fontWeight: 700,
+                            borderRadius: "10px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#eab308",
+                            cursor: "pointer",
+                            flexShrink: 0,
+                          }}
+                        >
+                          {otpSent ? "Resend OTP" : "Send OTP"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleVerifyOtp}
+                          style={{
+                            padding: "10px 12px",
+                            fontSize: "12.5px",
+                            fontWeight: 700,
+                            borderRadius: "10px",
+                            border: "1.5px solid #eab308",
+                            background: otpVerified
+                              ? "#eab308"
+                              : "rgba(9, 9, 11, 0.88)",
+                            color: otpVerified ? "#09090b" : "#ffffff",
+                            cursor: "pointer",
+                            flexShrink: 0,
+                          }}
+                        >
+                          {otpVerified ? "Verified ✓" : "Verify"}
+                        </button>
+                      </div>
+
+                      {otpSent && (
+                        <div
+                          style={{
+                            fontSize: "12px",
+                            color: "#eab308",
+                            padding: "6px 10px",
+                            borderRadius: "8px",
+                            border: "1px dashed #eab308",
+                            background: "rgba(9, 9, 11, 0.75)",
+                          }}
+                        >
+                          OTP sent to <strong>{authContact.trim()}</strong> •
+                          Test OTP: <strong>{generatedOtp}</strong>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <input
+                        type="text"
+                        value={authPassword}
+                        onChange={(e) => setAuthPassword(e.target.value)}
+                        placeholder={
+                          authModalMode === "signin"
+                            ? "Create your unique password (min 6 chars)"
+                            : "Enter your unique password"
+                        }
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          padding: "10px 12px",
+                          fontSize: "14px",
+                          borderRadius: "10px",
+                          border: "1.5px solid #eab308",
+                          background: "rgba(9, 9, 11, 0.88)",
+                          color: "#ffffff",
+                        }}
+                      />
+                      {authModalMode === "signin" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAuthPassword(
+                              generateUniquePassword(`${authName}${authContact}`)
+                            )
+                          }
+                          style={{
+                            padding: "10px 12px",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            borderRadius: "10px",
+                            border: "1.5px solid #eab308",
+                            background: "rgba(9, 9, 11, 0.88)",
+                            color: "#eab308",
+                            cursor: "pointer",
+                            flexShrink: 0,
+                          }}
+                        >
+                          Generate Unique
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     style={{
                       padding: "10px 14px",
                       fontSize: "14px",
-                      fontWeight: 700,
+                      fontWeight: 800,
                       borderRadius: "10px",
                       border: "1.5px solid #eab308",
                       background: "#eab308",
-                      color: "#ffffff",
+                      color: "#09090b",
                       cursor: "pointer",
                     }}
                   >
                     {authModalMode === "signin"
-                      ? "Continue with Sign in"
-                      : "Continue with Log in"}
+                      ? "Create Unique Account & Sign in"
+                      : "Log in"}
                   </button>
                 </form>
 
