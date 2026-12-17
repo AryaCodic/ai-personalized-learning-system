@@ -108,15 +108,18 @@ export default function App() {
     return title.includes(q) || desc.includes(q);
   });
 
-  const isHealthy = statusMsg.toLowerCase().includes("running") || statusMsg.toLowerCase().includes("connected");
+  const isHealthy =
+    statusMsg.toLowerCase().includes("running") ||
+    statusMsg.toLowerCase().includes("connected");
 
   return (
     <div
       style={{
         minHeight: "100vh",
-        background: "#f8fafc",
-        color: "#0f172a",
-        fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        background: "#09090b",
+        color: "#ffffff",
+        fontFamily:
+          "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
         padding: "20px 14px 48px",
       }}
     >
@@ -125,11 +128,11 @@ export default function App() {
         <header
           style={{
             background: "#ffffff",
-            border: "1px solid #e2e8f0",
+            color: "#09090b",
+            border: "2px solid #eab308",
             borderRadius: "14px",
             padding: "18px",
             marginBottom: "16px",
-            boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
           }}
         >
           <div
@@ -147,6 +150,7 @@ export default function App() {
                 fontSize: "1.55rem",
                 lineHeight: 1.25,
                 letterSpacing: "-0.02em",
+                color: "#09090b",
               }}
             >
               AI Course Advisor
@@ -157,12 +161,12 @@ export default function App() {
                 alignItems: "center",
                 gap: "6px",
                 fontSize: "12.5px",
-                fontWeight: 600,
+                fontWeight: 700,
                 padding: "5px 10px",
                 borderRadius: "999px",
-                background: isHealthy ? "#ecfdf5" : "#fefce8",
-                color: isHealthy ? "#047857" : "#a16207",
-                border: `1px solid ${isHealthy ? "#a7f3d0" : "#fde047"}`,
+                background: "#09090b",
+                color: isHealthy ? "#eab308" : "#ffffff",
+                border: "1px solid #eab308",
               }}
             >
               <span
@@ -170,14 +174,22 @@ export default function App() {
                   width: "7px",
                   height: "7px",
                   borderRadius: "50%",
-                  background: isHealthy ? "#10b981" : "#eab308",
+                  background: isHealthy ? "#eab308" : "#ffffff",
                 }}
               />
               {statusMsg}
             </span>
           </div>
-          <p style={{ margin: "8px 0 0", fontSize: "14px", color: "#475569", lineHeight: 1.45 }}>
-            Enter a learning goal or pick a quick chip to get a tailored course roadmap.
+          <p
+            style={{
+              margin: "8px 0 0",
+              fontSize: "14px",
+              color: "#09090b",
+              lineHeight: 1.45,
+            }}
+          >
+            Enter a learning goal or pick a quick chip to get a tailored course
+            roadmap.
           </p>
         </header>
 
@@ -185,11 +197,11 @@ export default function App() {
         <section
           style={{
             background: "#ffffff",
-            border: "1px solid #e2e8f0",
+            color: "#09090b",
+            border: "1px solid #eab308",
             borderRadius: "14px",
             padding: "18px",
             marginBottom: "18px",
-            boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
           }}
         >
           <form onSubmit={handleRecommend}>
@@ -206,9 +218,9 @@ export default function App() {
                   padding: "12px 14px",
                   fontSize: "15px",
                   borderRadius: "10px",
-                  border: "1px solid #cbd5e1",
+                  border: "1.5px solid #09090b",
                   background: "#ffffff",
-                  color: "#0f172a",
+                  color: "#09090b",
                   outline: "none",
                 }}
               />
@@ -219,7 +231,8 @@ export default function App() {
                   justifyContent: "space-between",
                   alignItems: "center",
                   fontSize: "12px",
-                  color: "#64748b",
+                  fontWeight: 600,
+                  color: "#09090b",
                 }}
               >
                 <span>Tip: Tap a chip below for an instant roadmap</span>
@@ -238,9 +251,9 @@ export default function App() {
                     fontSize: "15px",
                     fontWeight: 700,
                     borderRadius: "10px",
-                    border: "1px solid #ca8a04",
-                    background: loading ? "#fde047" : "#eab308",
-                    color: "#1c1917",
+                    border: "1.5px solid #09090b",
+                    background: loading ? "#facc15" : "#eab308",
+                    color: "#09090b",
                     cursor: loading ? "not-allowed" : "pointer",
                   }}
                 >
@@ -255,11 +268,11 @@ export default function App() {
                     style={{
                       padding: "11px 14px",
                       fontSize: "14px",
-                      fontWeight: 600,
+                      fontWeight: 700,
                       borderRadius: "10px",
-                      border: "1px solid #cbd5e1",
-                      background: "#f8fafc",
-                      color: "#334155",
+                      border: "1.5px solid #09090b",
+                      background: "#09090b",
+                      color: "#ffffff",
                       cursor: loading ? "not-allowed" : "pointer",
                     }}
                   >
@@ -271,7 +284,14 @@ export default function App() {
           </form>
 
           {/* Quick Goal Chips */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "14px" }}>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "8px",
+              marginTop: "14px",
+            }}
+          >
             {QUICK_GOALS.map((goal) => (
               <button
                 key={goal}
@@ -281,11 +301,11 @@ export default function App() {
                 style={{
                   padding: "7px 12px",
                   fontSize: "13px",
-                  fontWeight: 500,
+                  fontWeight: 600,
                   borderRadius: "999px",
-                  border: "1px solid #dbeafe",
-                  background: "#eff6ff",
-                  color: "#1d4ed8",
+                  border: "1.5px solid #eab308",
+                  background: "#09090b",
+                  color: "#eab308",
                   cursor: loading ? "not-allowed" : "pointer",
                   textAlign: "left",
                 }}
@@ -302,10 +322,11 @@ export default function App() {
                 marginTop: "14px",
                 padding: "11px 13px",
                 borderRadius: "10px",
-                background: "#fef2f2",
-                border: "1px solid #fecaca",
-                color: "#b91c1c",
+                background: "#09090b",
+                border: "1.5px solid #eab308",
+                color: "#eab308",
                 fontSize: "14px",
+                fontWeight: 600,
               }}
             >
               {error}
@@ -317,12 +338,12 @@ export default function App() {
         {recommendation && (
           <section
             style={{
-              background: "#0f172a",
-              color: "#f8fafc",
+              background: "#09090b",
+              color: "#ffffff",
+              border: "2px solid #eab308",
               borderRadius: "14px",
               padding: "18px",
               marginBottom: "20px",
-              boxShadow: "0 4px 12px rgba(15, 23, 42, 0.12)",
             }}
           >
             <div
@@ -333,10 +354,16 @@ export default function App() {
                 gap: "10px",
                 paddingBottom: "10px",
                 marginBottom: "12px",
-                borderBottom: "1px solid #1e293b",
+                borderBottom: "1px solid #eab308",
               }}
             >
-              <span style={{ fontSize: "13px", fontWeight: 600, color: "#93c5fd" }}>
+              <span
+                style={{
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  color: "#eab308",
+                }}
+              >
                 Recommended Learning Path
               </span>
               <button
@@ -345,18 +372,25 @@ export default function App() {
                 style={{
                   padding: "6px 12px",
                   fontSize: "12.5px",
-                  fontWeight: 600,
+                  fontWeight: 700,
                   borderRadius: "8px",
-                  border: "1px solid #334155",
-                  background: copied ? "#065f46" : "#1e293b",
-                  color: "#f8fafc",
+                  border: "1px solid #eab308",
+                  background: copied ? "#eab308" : "#ffffff",
+                  color: "#09090b",
                   cursor: "pointer",
                 }}
               >
                 {copied ? "Copied!" : "Copy"}
               </button>
             </div>
-            <div style={{ fontSize: "14.5px", lineHeight: 1.65, overflowX: "auto" }}>
+            <div
+              style={{
+                fontSize: "14.5px",
+                lineHeight: 1.65,
+                overflowX: "auto",
+                color: "#ffffff",
+              }}
+            >
               <ReactMarkdown>{recommendation}</ReactMarkdown>
             </div>
           </section>
@@ -367,10 +401,10 @@ export default function App() {
           <section
             style={{
               background: "#ffffff",
-              border: "1px solid #e2e8f0",
+              color: "#09090b",
+              border: "1px solid #eab308",
               borderRadius: "14px",
               padding: "18px",
-              boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
             }}
           >
             <div
@@ -382,15 +416,18 @@ export default function App() {
                 marginBottom: "12px",
               }}
             >
-              <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Available Courses</h2>
+              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#09090b" }}>
+                Available Courses
+              </h2>
               <span
                 style={{
                   fontSize: "12.5px",
-                  fontWeight: 600,
+                  fontWeight: 700,
                   padding: "4px 10px",
                   borderRadius: "999px",
-                  background: "#f1f5f9",
-                  color: "#334155",
+                  background: "#09090b",
+                  color: "#eab308",
+                  border: "1px solid #eab308",
                 }}
               >
                 {filteredCourses.length} / {courses.length}
@@ -409,28 +446,48 @@ export default function App() {
                 fontSize: "14.5px",
                 marginBottom: "14px",
                 borderRadius: "10px",
-                border: "1px solid #cbd5e1",
-                color: "#0f172a",
+                border: "1.5px solid #09090b",
+                background: "#ffffff",
+                color: "#09090b",
               }}
             />
 
             {filteredCourses.length > 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
+              >
                 {filteredCourses.map((c, idx) => (
                   <div
                     key={c.id || idx}
                     style={{
                       padding: "12px 14px",
                       borderRadius: "10px",
-                      border: "1px solid #e2e8f0",
-                      background: "#f8fafc",
+                      border: "1.5px solid #09090b",
+                      background: "#ffffff",
                     }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: "14.5px", color: "#0f172a" }}>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: "14.5px",
+                        color: "#09090b",
+                      }}
+                    >
                       {c.title || c.name || `Course ${idx + 1}`}
                     </div>
                     {c.description && (
-                      <p style={{ margin: "4px 0 0", fontSize: "13.5px", color: "#475569", lineHeight: 1.45 }}>
+                      <p
+                        style={{
+                          margin: "4px 0 0",
+                          fontSize: "13.5px",
+                          color: "#09090b",
+                          lineHeight: 1.45,
+                        }}
+                      >
                         {c.description}
                       </p>
                     )}
@@ -438,7 +495,14 @@ export default function App() {
                 ))}
               </div>
             ) : (
-              <p style={{ margin: 0, color: "#64748b", fontSize: "14px" }}>
+              <p
+                style={{
+                  margin: 0,
+                  color: "#09090b",
+                  fontSize: "14px",
+                  fontWeight: 600,
+                }}
+              >
                 No courses match "{courseSearch}".
               </p>
             )}
