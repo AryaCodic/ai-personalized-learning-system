@@ -18,6 +18,7 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState("Checking API...");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/`)
@@ -37,6 +38,7 @@ export default function App() {
     const cleanGoal = goalText.trim();
     setError("");
     setRecommendation("");
+    setCopied(false);
 
     if (!cleanGoal) {
       setError("Please enter your learning goal first.");
@@ -74,6 +76,24 @@ export default function App() {
     await fetchRecommendation(goal);
   };
 
+  const handleCopy = async () => {
+    if (!recommendation) return;
+    try {
+      await navigator.clipboard.writeText(recommendation);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Could not copy recommendation automatically.");
+    }
+  };
+
+  const handleClear = () => {
+    setUserGoal("");
+    setRecommendation("");
+    setError("");
+    setCopied(false);
+  };
+
   const filteredCourses = courses.filter((c) => {
     const q = courseSearch.trim().toLowerCase();
     if (!q) return true;
@@ -101,6 +121,16 @@ export default function App() {
         <button type="submit" disabled={loading} style={{ padding: "10px 18px", fontSize: "16px" }}>
           {loading ? "Thinking..." : "Get Recommendations"}
         </button>
+        {(userGoal || recommendation || error) && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleClear}
+            style={{ padding: "10px 14px", fontSize: "15px" }}
+          >
+            Clear
+          </button>
+        )}
       </form>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "20px" }}>
@@ -138,6 +168,23 @@ export default function App() {
             overflowX: "auto",
           }}
         >
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "8px" }}>
+            <button
+              type="button"
+              onClick={handleCopy}
+              style={{
+                padding: "6px 12px",
+                fontSize: "13px",
+                borderRadius: "6px",
+                border: "1px solid #374151",
+                background: "#1f2937",
+                color: "#f9fafb",
+                cursor: "pointer",
+              }}
+            >
+              {copied ? "Copied!" : "Copy"}
+            </button>
+          </div>
           <ReactMarkdown>{recommendation}</ReactMarkdown>
         </div>
       )}
