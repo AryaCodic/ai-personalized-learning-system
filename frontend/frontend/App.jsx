@@ -465,14 +465,14 @@ function CorSathiEmblem({ imageFailed, onImageError }) {
 
 function MicIcon({ active }) {
   return (
-    <span style={{ color: active ? "#09090b" : "#eab308", fontSize: "14px" }}>
+    <span style={{ color: active ? "#09090b" : "#eab308", fontSize: "15px" }}>
       🎤
     </span>
   );
 }
 
 function CameraIcon() {
-  return <span style={{ color: "#eab308", fontSize: "14px" }}>📷</span>;
+  return <span style={{ color: "#eab308", fontSize: "15px" }}>📷</span>;
 }
 
 function buildYouTubeSearchLinks(courseName, category) {
@@ -1131,7 +1131,7 @@ export default function App() {
           </div>
         )}
 
-        {/* 2. CorSathi Header (Top Bar ke neeche, Goal section ke upar) */}
+        {/* 2. CorSathi Header */}
         <div style={{ textAlign: "center", marginBottom: "32px" }}>
           <CorSathiEmblem
             imageFailed={logoImageFailed}
@@ -1530,7 +1530,7 @@ export default function App() {
           </div>
         ) : (
           <>
-            {/* 3. Goal & Chips */}
+            {/* 3. Goal Pill Bar & Chips */}
             <form onSubmit={handleRecommend} style={{ marginBottom: "32px" }}>
               <label
                 htmlFor="goal-input"
@@ -1543,41 +1543,84 @@ export default function App() {
               >
                 What is your learning goal?
               </label>
-              <div style={{ position: "relative" }}>
-                <textarea
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  width: "100%",
+                  minHeight: "52px",
+                  padding: "6px 10px 6px 18px",
+                  borderRadius: "999px",
+                  border: "1.5px solid #eab308",
+                  background: "rgba(38, 38, 42, 0.88)",
+                  backdropFilter: "blur(10px)",
+                  boxSizing: "border-box",
+                }}
+              >
+                <input
                   id="goal-input"
-                  rows={3}
+                  type="text"
                   value={userGoal}
                   onChange={(e) =>
                     setUserGoal(e.target.value.slice(0, MAX_GOAL_CHARS))
                   }
                   placeholder="e.g., I want to transition into AI and machine learning in 3 months..."
-                  style={{ ...inputStyle, paddingRight: "96px" }}
-                />
-                <div
                   style={{
-                    position: "absolute",
-                    top: "10px",
-                    right: "10px",
+                    flex: 1,
+                    minWidth: 0,
+                    border: "none",
+                    outline: "none",
+                    background: "transparent",
+                    color: "#ffffff",
+                    fontSize: "14px",
+                    padding: "6px 0",
+                  }}
+                />
+
+                <button
+                  type="button"
+                  onClick={handleToggleVoiceInput}
+                  aria-label="Voice input"
+                  style={{
+                    width: "36px",
+                    height: "36px",
+                    borderRadius: "999px",
+                    border: "none",
+                    background: listening ? "#eab308" : "transparent",
+                    color: listening ? "#09090b" : "#eab308",
+                    cursor: "pointer",
                     display: "flex",
-                    gap: "8px",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
                   }}
                 >
-                  <button
-                    type="button"
-                    onClick={handleToggleVoiceInput}
-                    style={goldOutlineBtn}
-                  >
-                    <MicIcon active={listening} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    style={goldOutlineBtn}
-                  >
-                    <CameraIcon />
-                  </button>
-                </div>
+                  <MicIcon active={listening} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Upload image"
+                  style={{
+                    width: "36px",
+                    height: "36px",
+                    borderRadius: "999px",
+                    border: "none",
+                    background: "transparent",
+                    color: "#eab308",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <CameraIcon />
+                </button>
+
                 <input
                   ref={fileInputRef}
                   type="file"
