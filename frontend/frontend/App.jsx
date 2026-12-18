@@ -656,7 +656,7 @@ function buildYouTubeSearchLinks(courseName, category) {
 export default function App() {
   const beginParams = useMemo(() => getBeginTabQueryParams(), []);
 
-  const [activeTab, setActiveTab] = useState("home");
+  const [activeTab, setActiveTab] = useState("home"); // "home" | "train" | "explore"
   const [exploreSource, setExploreSource] = useState("subject");
 
   const [userGoal, setUserGoal] = useState("");
@@ -1409,7 +1409,7 @@ export default function App() {
           position: "relative",
         }}
       >
-        {/* Top Bar: Left Three-Dot Menu + Right Home / Explore Navigation */}
+        {/* Top Bar: Left Three-Dot Menu + Right Home / Let's Train / Explore Navigation */}
         <div
           style={{
             display: "flex",
@@ -1534,7 +1534,14 @@ export default function App() {
             )}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              flexWrap: "wrap",
+            }}
+          >
             <button
               type="button"
               onClick={() => setActiveTab("home")}
@@ -1546,6 +1553,18 @@ export default function App() {
               }}
             >
               Home
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("train")}
+              style={{
+                ...goldOutlineBtn,
+                background:
+                  activeTab === "train" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                color: activeTab === "train" ? "#09090b" : "#eab308",
+              }}
+            >
+              Let&apos;s Train
             </button>
             <button
               type="button"
@@ -2484,6 +2503,62 @@ export default function App() {
               </div>
             )}
           </>
+        ) : activeTab === "train" ? (
+          <div style={panelStyle}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "10px",
+                flexWrap: "wrap",
+                marginBottom: "12px",
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    fontSize: "11.5px",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.05em",
+                    color: "#eab308",
+                    fontWeight: 700,
+                  }}
+                >
+                  Training Tab
+                </div>
+                <h2
+                  style={{ margin: "4px 0 0", fontSize: "22px", color: "#ffffff" }}
+                >
+                  Let&apos;s Train
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("home")}
+                style={goldOutlineBtn}
+              >
+                ← Back to Home
+              </button>
+            </div>
+
+            <div
+              style={{
+                padding: "18px",
+                borderRadius: "10px",
+                border: "1px solid rgba(234, 179, 8, 0.65)",
+                background: "rgba(9, 9, 11, 0.82)",
+                lineHeight: 1.6,
+              }}
+            >
+              <p style={{ margin: 0, color: "#ffffff", opacity: 0.92 }}>
+                This tab is ready for your training module. Whenever you decide
+                what should go inside <strong>Let&apos;s Train</strong>, tell me
+                and we will wire it up.
+              </p>
+            </div>
+          </div>
         ) : (
           <div style={panelStyle}>
             <div
