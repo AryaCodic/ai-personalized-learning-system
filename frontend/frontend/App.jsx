@@ -215,6 +215,26 @@ function getBeginTabQueryParams() {
   };
 }
 
+function isTrainStandaloneTab() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("train") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function openTrainInNewBrowserTab() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("begin");
+  url.searchParams.delete("subject");
+  url.searchParams.delete("category");
+  url.searchParams.delete("level");
+  url.searchParams.set("train", "1");
+
+  window.open(url.toString(), "_blank", "noopener,noreferrer");
+}
+
 function openSubjectInNewBrowserTab(
   courseOrTitle,
   category = "General",
@@ -655,8 +675,9 @@ function buildYouTubeSearchLinks(courseName, category) {
 
 export default function App() {
   const beginParams = useMemo(() => getBeginTabQueryParams(), []);
+  const isTrainPage = useMemo(() => isTrainStandaloneTab(), []);
 
-  const [activeTab, setActiveTab] = useState("home"); // "home" | "train" | "explore"
+  const [activeTab, setActiveTab] = useState(isTrainPage ? "train" : "home"); // "home" | "train" | "explore"
   const [exploreSource, setExploreSource] = useState("subject");
 
   // Let's Train tab state
@@ -726,6 +747,12 @@ export default function App() {
     }
   });
   const [authMessage, setAuthMessage] = useState("");
+
+  useEffect(() => {
+    if (isTrainPage) {
+      setActiveTab("train");
+    }
+  }, [isTrainPage]);
 
   useEffect(() => {
     try {
@@ -1650,7 +1677,12 @@ export default function App() {
           >
             <button
               type="button"
-              onClick={() => setActiveTab("home")}
+              onClick={() => {
+                const cleanUrl = new URL(window.location.href);
+                cleanUrl.searchParams.delete("train");
+                window.history.replaceState({}, "", cleanUrl.toString());
+                setActiveTab("home");
+              }}
               style={{
                 ...goldOutlineBtn,
                 background:
@@ -1662,7 +1694,10 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("train")}
+              onClick={() => {
+                setActiveTab("train");
+                openTrainInNewBrowserTab();
+              }}
               style={{
                 ...goldOutlineBtn,
                 background:
@@ -1670,7 +1705,7 @@ export default function App() {
                 color: activeTab === "train" ? "#09090b" : "#eab308",
               }}
             >
-              Let&apos;s Train
+              Let&apos;s Train ↗
             </button>
             <button
               type="button"
@@ -2638,7 +2673,12 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => setActiveTab("home")}
+                onClick={() => {
+                  const cleanUrl = new URL(window.location.href);
+                  cleanUrl.searchParams.delete("train");
+                  window.history.replaceState({}, "", cleanUrl.toString());
+                  setActiveTab("home");
+                }}
                 style={goldOutlineBtn}
               >
                 ← Back to Home
