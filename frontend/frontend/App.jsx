@@ -899,6 +899,20 @@ export default function App() {
       }
     : { backgroundColor: "#09090b", color: "#ffffff" };
 
+  const navBtnStyle = {
+    padding: "6px 8px",
+    fontSize: "11px",
+    fontWeight: 700,
+    borderRadius: "7px",
+    border: "1.5px solid #eab308",
+    background: "rgba(9, 9, 11, 0.85)",
+    color: "#eab308",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+    lineHeight: 1.2,
+  };
+
   const goldOutlineBtn = {
     padding: "9px 14px",
     fontSize: "13px",
@@ -959,35 +973,53 @@ export default function App() {
           width: "100%",
           maxWidth: "820px",
           margin: "0 auto",
-          padding: "16px 18px 64px",
+          padding: "16px 14px 64px",
           boxSizing: "border-box",
         }}
       >
-        {/* 1. Top Bar (Sabse Upar) */}
+        {/* 1. Top Bar (Single Line — Mobile & Desktop Same) */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: "12px",
+            flexWrap: "nowrap",
+            overflowX: "auto",
+            gap: "6px",
             marginBottom: "24px",
+            paddingBottom: "2px",
           }}
         >
           <button
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
-            style={{ ...goldOutlineBtn, width: "42px", height: "42px", padding: 0 }}
+            style={{
+              ...navBtnStyle,
+              width: "32px",
+              height: "32px",
+              padding: 0,
+              fontSize: "14px",
+            }}
           >
             ⋮
           </button>
 
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              flexWrap: "nowrap",
+              gap: "6px",
+              flexShrink: 0,
+            }}
+          >
             <button
               type="button"
               onClick={goToHomeCleanUrl}
               style={{
-                ...goldOutlineBtn,
-                background: activeTab === "home" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                ...navBtnStyle,
+                background:
+                  activeTab === "home" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
                 color: activeTab === "home" ? "#09090b" : "#eab308",
               }}
             >
@@ -1005,12 +1037,13 @@ export default function App() {
                 }
               }}
               style={{
-                ...goldOutlineBtn,
-                background: activeTab === "train" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                ...navBtnStyle,
+                background:
+                  activeTab === "train" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
                 color: activeTab === "train" ? "#09090b" : "#eab308",
               }}
             >
-              Let&apos;s Train ↗
+              Train ↗
             </button>
 
             <button
@@ -1024,13 +1057,13 @@ export default function App() {
                 }
               }}
               style={{
-                ...goldOutlineBtn,
+                ...navBtnStyle,
                 background:
                   activeTab === "directory" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
                 color: activeTab === "directory" ? "#09090b" : "#eab308",
               }}
             >
-              Subject Directory ↗
+              Directory ↗
             </button>
 
             <button
@@ -1042,8 +1075,9 @@ export default function App() {
                 }
               }}
               style={{
-                ...goldOutlineBtn,
-                background: activeTab === "explore" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                ...navBtnStyle,
+                background:
+                  activeTab === "explore" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
                 color: activeTab === "explore" ? "#09090b" : "#eab308",
               }}
             >
@@ -1055,7 +1089,13 @@ export default function App() {
         {menuOpen && (
           <div style={{ ...panelStyle, marginTop: 0, marginBottom: "24px" }}>
             {currentUser ? (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
                 <span>
                   {currentUser.name} ({currentUser.userId})
                 </span>
@@ -1097,7 +1137,14 @@ export default function App() {
             imageFailed={logoImageFailed}
             onImageError={() => setLogoImageFailed(true)}
           />
-          <h1 style={{ margin: 0, fontSize: "32px", fontWeight: 800, color: "#eab308" }}>
+          <h1
+            style={{
+              margin: 0,
+              fontSize: "32px",
+              fontWeight: 800,
+              color: "#eab308",
+            }}
+          >
             CorSathi
           </h1>
           <p style={{ margin: "8px 0 0", opacity: 0.9 }}>
@@ -1161,11 +1208,24 @@ export default function App() {
                       cursor: "pointer",
                     }}
                   >
-                    <div style={{ fontWeight: 700, color: "#eab308", lineHeight: 1.35 }}>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        color: "#eab308",
+                        lineHeight: 1.35,
+                      }}
+                    >
                       {title}
                     </div>
-                    <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "8px" }}>
-                      {course.category || "General"} • {course.difficulty_level || "All Levels"}
+                    <div
+                      style={{
+                        fontSize: "12px",
+                        opacity: 0.85,
+                        marginTop: "8px",
+                      }}
+                    >
+                      {course.category || "General"} •{" "}
+                      {course.difficulty_level || "All Levels"}
                     </div>
                   </div>
                 );
@@ -1195,12 +1255,19 @@ export default function App() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const ageNum = Number(trainAge);
-                if (!trainAge || !Number.isFinite(ageNum) || ageNum < 5 || ageNum > 100) {
+                if (
+                  !trainAge ||
+                  !Number.isFinite(ageNum) ||
+                  ageNum < 5 ||
+                  ageNum > 100
+                ) {
                   setTrainError("Please enter a valid age (mandatory).");
                   return;
                 }
                 if (!trainEducation.trim()) {
-                  setTrainError("Please select your highest education (mandatory).");
+                  setTrainError(
+                    "Please select your highest education (mandatory)."
+                  );
                   return;
                 }
                 setTrainError("");
@@ -1213,7 +1280,15 @@ export default function App() {
               }}
             >
               <div>
-                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#eab308", marginBottom: "6px" }}>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
                   Your age *
                 </label>
                 <input
@@ -1229,7 +1304,15 @@ export default function App() {
               </div>
 
               <div>
-                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#eab308", marginBottom: "6px" }}>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
                   Your highest education *
                 </label>
                 <select
@@ -1240,7 +1323,9 @@ export default function App() {
                 >
                   <option value="">Select education</option>
                   <option value="10th / Secondary">10th / Secondary</option>
-                  <option value="12th / Higher Secondary">12th / Higher Secondary</option>
+                  <option value="12th / Higher Secondary">
+                    12th / Higher Secondary
+                  </option>
                   <option value="Diploma">Diploma</option>
                   <option value="Undergraduate">Undergraduate</option>
                   <option value="Postgraduate">Postgraduate</option>
@@ -1248,7 +1333,15 @@ export default function App() {
               </div>
 
               <div>
-                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#eab308", marginBottom: "6px" }}>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
                   Stream (optional)
                 </label>
                 <input
@@ -1261,7 +1354,15 @@ export default function App() {
               </div>
 
               <div>
-                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#eab308", marginBottom: "6px" }}>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
                   What you want to learn (optional)
                 </label>
                 <input
@@ -1290,9 +1391,13 @@ export default function App() {
                   Recommended For You
                 </h3>
                 {trainRecLoading ? (
-                  <p style={{ margin: 0, color: "#eab308" }}>Generating recommendations...</p>
+                  <p style={{ margin: 0, color: "#eab308" }}>
+                    Generating recommendations...
+                  </p>
                 ) : (
-                  <ReactMarkdown>{String(trainRecommendation || "")}</ReactMarkdown>
+                  <ReactMarkdown>
+                    {String(trainRecommendation || "")}
+                  </ReactMarkdown>
                 )}
               </div>
             )}
@@ -1324,13 +1429,34 @@ export default function App() {
                           cursor: "pointer",
                         }}
                       >
-                        <div style={{ fontWeight: 700, color: "#eab308" }}>{title}</div>
-                        <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "6px" }}>
-                          {course.category || "General"} • {course.difficulty_level || "All Levels"}
+                        <div style={{ fontWeight: 700, color: "#eab308" }}>
+                          {title}
                         </div>
-                        <div style={{ display: "flex", gap: "8px", marginTop: "14px" }}>
-                          <ExploreButton compact onClick={() => handleSelectCourse(course, idx)} />
-                          <LetsBeginButton compact onClick={() => openSubjectInNewBrowserTab(course)} />
+                        <div
+                          style={{
+                            fontSize: "12px",
+                            opacity: 0.85,
+                            marginTop: "6px",
+                          }}
+                        >
+                          {course.category || "General"} •{" "}
+                          {course.difficulty_level || "All Levels"}
+                        </div>
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: "8px",
+                            marginTop: "14px",
+                          }}
+                        >
+                          <ExploreButton
+                            compact
+                            onClick={() => handleSelectCourse(course, idx)}
+                          />
+                          <LetsBeginButton
+                            compact
+                            onClick={() => openSubjectInNewBrowserTab(course)}
+                          />
                         </div>
                       </div>
                     );
@@ -1375,8 +1501,12 @@ export default function App() {
             {(overviewLoading || exploreLoading) && (
               <p style={{ color: "#eab308" }}>Loading study guide...</p>
             )}
-            {courseOverview && <ReactMarkdown>{String(courseOverview)}</ReactMarkdown>}
-            {exploreDetail && <ReactMarkdown>{String(exploreDetail)}</ReactMarkdown>}
+            {courseOverview && (
+              <ReactMarkdown>{String(courseOverview)}</ReactMarkdown>
+            )}
+            {exploreDetail && (
+              <ReactMarkdown>{String(exploreDetail)}</ReactMarkdown>
+            )}
             <div style={{ marginTop: "20px", display: "grid", gap: "12px" }}>
               {!ytLoading &&
                 ytVideos.map((vid) => (
@@ -1404,7 +1534,12 @@ export default function App() {
             <form onSubmit={handleRecommend} style={{ marginBottom: "32px" }}>
               <label
                 htmlFor="goal-input"
-                style={{ display: "block", fontWeight: 600, marginBottom: "10px", color: "#eab308" }}
+                style={{
+                  display: "block",
+                  fontWeight: 600,
+                  marginBottom: "10px",
+                  color: "#eab308",
+                }}
               >
                 What is your learning goal?
               </label>
@@ -1413,15 +1548,33 @@ export default function App() {
                   id="goal-input"
                   rows={3}
                   value={userGoal}
-                  onChange={(e) => setUserGoal(e.target.value.slice(0, MAX_GOAL_CHARS))}
+                  onChange={(e) =>
+                    setUserGoal(e.target.value.slice(0, MAX_GOAL_CHARS))
+                  }
                   placeholder="e.g., I want to transition into AI and machine learning in 3 months..."
                   style={{ ...inputStyle, paddingRight: "96px" }}
                 />
-                <div style={{ position: "absolute", top: "10px", right: "10px", display: "flex", gap: "8px" }}>
-                  <button type="button" onClick={handleToggleVoiceInput} style={goldOutlineBtn}>
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "10px",
+                    right: "10px",
+                    display: "flex",
+                    gap: "8px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={handleToggleVoiceInput}
+                    style={goldOutlineBtn}
+                  >
                     <MicIcon active={listening} />
                   </button>
-                  <button type="button" onClick={() => fileInputRef.current?.click()} style={goldOutlineBtn}>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    style={goldOutlineBtn}
+                  >
                     <CameraIcon />
                   </button>
                 </div>
@@ -1460,7 +1613,9 @@ export default function App() {
 
               <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
                 <button type="submit" disabled={loading} style={goldSolidBtn}>
-                  {loading ? "Finding Best Courses..." : "Get Recommendations"}
+                  {loading
+                    ? "Finding Best Courses..."
+                    : "Get Recommendations"}
                 </button>
                 <button
                   type="button"
@@ -1479,13 +1634,27 @@ export default function App() {
               </div>
             </form>
 
-            {error && <div style={{ ...panelStyle, color: "#eab308" }}>{error}</div>}
+            {error && (
+              <div style={{ ...panelStyle, color: "#eab308" }}>{error}</div>
+            )}
 
             {recommendation && (
               <div style={panelStyle}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "12px" }}>
-                  <h2 style={{ margin: 0, color: "#eab308" }}>Recommended Courses</h2>
-                  <button type="button" onClick={handleCopy} style={goldOutlineBtn}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    marginBottom: "12px",
+                  }}
+                >
+                  <h2 style={{ margin: 0, color: "#eab308" }}>
+                    Recommended Courses
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    style={goldOutlineBtn}
+                  >
                     {copied ? "Copied!" : "Copy"}
                   </button>
                 </div>
@@ -1501,9 +1670,17 @@ export default function App() {
                   category={activeSlideCourse?.category}
                   level={activeSlideCourse?.difficulty_level}
                 />
-                <div style={{ display: "flex", gap: "10px", marginTop: "16px" }}>
-                  <ExploreButton onClick={() => handleSelectCourse(activeSlideCourse, slideIndex)} />
-                  <LetsBeginButton onClick={() => openSubjectInNewBrowserTab(activeSlideCourse)} />
+                <div
+                  style={{ display: "flex", gap: "10px", marginTop: "16px" }}
+                >
+                  <ExploreButton
+                    onClick={() =>
+                      handleSelectCourse(activeSlideCourse, slideIndex)
+                    }
+                  />
+                  <LetsBeginButton
+                    onClick={() => openSubjectInNewBrowserTab(activeSlideCourse)}
+                  />
                 </div>
               </div>
             )}
