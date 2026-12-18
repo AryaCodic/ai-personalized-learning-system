@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import crypto from "crypto";
@@ -43,6 +42,8 @@ const AUTH_SECRET =
 
 // In-memory OTP store (works alongside DB if needed)
 const otpStore = new Map();
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
 
 function normalizeIdentifier(value = "") {
   const trimmed = String(value || "").trim();
@@ -145,6 +146,51 @@ async function sendOtpEmail(toEmail, otpCode) {
   });
 }
 
+async function verifyOAuthProfile(provider, tokenOrAccessToken) {
+  if (provider === "google") {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
+        tokenOrAccessToken
+      )}`
+    );
+    if (!res.ok) {
+      throw new Error("Invalid Google token.");
+    }
+    const payload = await res.json();
+    if (!payload?.email) {
+      throw new Error("Google account email not found.");
+    }
+    return {
+      email: String(payload.email).toLowerCase(),
+      name: payload.name || payload.email.split("@")[0] || "Google Learner",
+    };
+  }
+
+  if (provider === "facebook") {
+    const res = await fetch(
+      `https://graph.facebook.com/me?fields=id,name,email&access_token=${encodeURIComponent(
+        tokenOrAccessToken
+      )}`
+    );
+    if (!res.ok) {
+      throw new Error("Invalid Facebook token.");
+    }
+    const payload = await res.json();
+    const contact = String(
+      payload?.email || `fb_${payload?.id || ""}`
+    ).toLowerCase();
+    if (!payload?.id) {
+      throw new Error("Facebook profile not found.");
+    }
+    return {
+      email: contact,
+      name: payload.name || "Facebook Learner",
+    };
+  }
+
+  throw new Error("Unsupported OAuth provider.");
+}
+
 // Health check
 app.get("/api/health", async (_req, res) => {
   try {
@@ -237,11 +283,29 @@ app.post("/api/auth/send-otp", async (req, res) => {
         .json({ error: "Please provide a valid email or phone number." });
     }
 
+    const existingMem = otpStore.get(contact);
+    if (
+      existingMem &&
+      Date.now() - existingMem.lastSentAt < OTP_RESEND_COOLDOWN_MS
+    ) {
+      const waitSec = Math.ceil(
+        (OTP_RESEND_COOLDOWN_MS - (Date.now() - existingMem.lastSentAt)) / 1000
+      );
+      return res
+        .status(429)
+        .json({ error: `Please wait ${waitSec}s before requesting another OTP.` });
+    }
+
     const otpCode = String(crypto.randomInt(100000, 999999));
     const otpHash = hashOtp(contact, otpCode);
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-    otpStore.set(contact, { otpHash, expiresAt: expiresAt.getTime() });
+    otpStore.set(contact, {
+      otpHash,
+      expiresAt: expiresAt.getTime(),
+      attempts: 0,
+      lastSentAt: Date.now(),
+    });
 
     if (pool) {
       await ensureTables();
@@ -289,10 +353,17 @@ app.post("/api/auth/verify-otp", async (req, res) => {
         .json({ verified: false, error: "Contact and OTP are required." });
     }
 
+    const memRecord = otpStore.get(contact);
+    if (memRecord && memRecord.attempts >= OTP_MAX_ATTEMPTS) {
+      otpStore.delete(contact);
+      return res
+        .status(429)
+        .json({ verified: false, error: "Too many OTP attempts. Request a new OTP." });
+    }
+
     const expectedHash = hashOtp(contact, otp);
     let isValid = false;
 
-    const memRecord = otpStore.get(contact);
     if (
       memRecord &&
       memRecord.expiresAt > Date.now() &&
@@ -315,6 +386,7 @@ app.post("/api/auth/verify-otp", async (req, res) => {
           row.otp_hash === expectedHash
         ) {
           isValid = true;
+          otpStore.delete(contact);
           await pool.query("DELETE FROM otp_verifications WHERE contact = $1", [
             contact,
           ]);
@@ -323,6 +395,10 @@ app.post("/api/auth/verify-otp", async (req, res) => {
     }
 
     if (!isValid) {
+      if (memRecord) {
+        memRecord.attempts += 1;
+        otpStore.set(contact, memRecord);
+      }
       return res
         .status(400)
         .json({ verified: false, error: "Invalid or expired OTP." });
@@ -338,7 +414,10 @@ app.post("/api/auth/verify-otp", async (req, res) => {
       if (existingRes.rows.length > 0) {
         userRecord = existingRes.rows[0];
       } else {
-        const defaultName = contact.split("@")[0] || "Learner";
+        const defaultName =
+          String(req.body?.name || "").trim() ||
+          contact.split("@")[0] ||
+          "Learner";
         const newUserId = generateUserId(defaultName);
         const randomPwdHash = hashPassword(crypto.randomBytes(12).toString("hex"));
 
@@ -373,6 +452,78 @@ app.post("/api/auth/verify-otp", async (req, res) => {
     return res
       .status(500)
       .json({ verified: false, error: "OTP verification failed." });
+  }
+});
+
+// OAuth (Google / Facebook)
+app.post("/api/auth/oauth", async (req, res) => {
+  try {
+    const provider = String(req.body?.provider || "").toLowerCase();
+    const token = String(req.body?.token || "").trim();
+
+    if (!provider || !token) {
+      return res
+        .status(400)
+        .json({ error: "Provider and token are required." });
+    }
+
+    const profile = await verifyOAuthProfile(provider, token);
+    const contact = normalizeIdentifier(profile.email);
+    const name = String(profile.name || "Learner").trim();
+
+    if (pool) {
+      await ensureTables();
+      const existing = await pool.query(
+        "SELECT user_id, name, contact FROM users WHERE contact = $1",
+        [contact]
+      );
+
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0];
+        return res.json({
+          user: {
+            userId: row.user_id,
+            name: row.name,
+            contact: row.contact,
+            provider,
+          },
+        });
+      }
+
+      const userId = generateUserId(name);
+      const randomPwdHash = hashPassword(crypto.randomBytes(12).toString("hex"));
+      const inserted = await pool.query(
+        `
+        INSERT INTO users (user_id, name, contact, password_hash)
+        VALUES ($1, $2, $3, $4)
+        RETURNING user_id, name, contact
+        `,
+        [userId, name, contact, randomPwdHash]
+      );
+      const row = inserted.rows[0];
+      return res.json({
+        user: {
+          userId: row.user_id,
+          name: row.name,
+          contact: row.contact,
+          provider,
+        },
+      });
+    }
+
+    return res.json({
+      user: {
+        userId: generateUserId(name),
+        name,
+        contact,
+        provider,
+      },
+    });
+  } catch (err) {
+    console.error("POST /api/auth/oauth error:", err);
+    return res
+      .status(401)
+      .json({ error: err?.message || "OAuth authentication failed." });
   }
 });
 
