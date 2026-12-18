@@ -464,15 +464,65 @@ function CorSathiEmblem({ imageFailed, onImageError }) {
 }
 
 function MicIcon({ active }) {
+  const strokeColor = active ? "#09090b" : "#eab308";
   return (
-    <span style={{ color: active ? "#09090b" : "#eab308", fontSize: "15px" }}>
-      🎤
-    </span>
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ display: "block" }}
+    >
+      <rect
+        x="8"
+        y="2.5"
+        width="8"
+        height="11.5"
+        rx="4"
+        fill={active ? "#09090b" : "rgba(234, 179, 8, 0.16)"}
+        stroke={strokeColor}
+        strokeWidth="2"
+      />
+      <path
+        d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7"
+        stroke={strokeColor}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
 function CameraIcon() {
-  return <span style={{ color: "#eab308", fontSize: "15px" }}>📷</span>;
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ display: "block" }}
+    >
+      <path
+        d="M4.5 7.5h3.2l1.6-2.5h5.4l1.6 2.5h3.2A2.5 2.5 0 0 1 22 10v8.5A2.5 2.5 0 0 1 19.5 21h-15A2.5 2.5 0 0 1 2 18.5V10a2.5 2.5 0 0 1 2.5-2.5Z"
+        fill="rgba(234, 179, 8, 0.14)"
+        stroke="#eab308"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <circle
+        cx="12"
+        cy="14.2"
+        r="3.4"
+        fill="#09090b"
+        stroke="#eab308"
+        strokeWidth="2"
+      />
+      <circle cx="18.2" cy="10.8" r="1.1" fill="#eab308" />
+    </svg>
+  );
 }
 
 function buildYouTubeSearchLinks(courseName, category) {
