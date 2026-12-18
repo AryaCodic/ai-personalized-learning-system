@@ -588,6 +588,11 @@ export default function App() {
   const fileInputRef = useRef(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [authMode, setAuthMode] = useState("login"); // "login" | "signup"
+  const [authName, setAuthName] = useState("");
+  const [authContact, setAuthContact] = useState("");
+  const [authError, setAuthError] = useState("");
+
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem("corsathi_user");
@@ -1144,16 +1149,29 @@ export default function App() {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
+                  gap: "12px",
+                  flexWrap: "wrap",
                 }}
               >
-                <span>
-                  {currentUser.name} ({currentUser.userId})
-                </span>
+                <div>
+                  <div style={{ fontWeight: 700, color: "#eab308" }}>
+                    {currentUser.name}
+                  </div>
+                  <div style={{ fontSize: "12px", opacity: 0.8 }}>
+                    ID: {currentUser.userId}
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     setCurrentUser(null);
-                    setMenuOpen(false);
+                    try {
+                      localStorage.removeItem("corsathi_user");
+                    } catch {
+                      // Ignore storage errors
+                    }
+                    setAuthMode("login");
+                    setAuthError("");
                   }}
                   style={goldOutlineBtn}
                 >
@@ -1161,21 +1179,142 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentUser({
-                      userId: generateUniqueUserId("GUEST"),
-                      name: "Learner",
-                      contact: "guest",
-                    });
+              <div>
+                <div style={{ display: "flex", gap: "8px", marginBottom: "14px" }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("login");
+                      setAuthError("");
+                    }}
+                    style={{
+                      ...navBtnStyle,
+                      padding: "7px 12px",
+                      fontSize: "12px",
+                      background:
+                        authMode === "login"
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.85)",
+                      color: authMode === "login" ? "#09090b" : "#eab308",
+                    }}
+                  >
+                    Log In
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("signup");
+                      setAuthError("");
+                    }}
+                    style={{
+                      ...navBtnStyle,
+                      padding: "7px 12px",
+                      fontSize: "12px",
+                      background:
+                        authMode === "signup"
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.85)",
+                      color: authMode === "signup" ? "#09090b" : "#eab308",
+                    }}
+                  >
+                    Sign Up
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const contactTrim = authContact.trim();
+                    const nameTrim = authName.trim();
+
+                    if (!contactTrim) {
+                      setAuthError("Please enter your email or mobile number.");
+                      return;
+                    }
+                    if (authMode === "signup" && !nameTrim) {
+                      setAuthError("Please enter your full name to sign up.");
+                      return;
+                    }
+
+                    const userObj = {
+                      userId: generateUniqueUserId(nameTrim || contactTrim),
+                      name: nameTrim || contactTrim.split("@")[0] || "Learner",
+                      contact: contactTrim,
+                    };
+
+                    setCurrentUser(userObj);
+                    try {
+                      localStorage.setItem(
+                        "corsathi_user",
+                        JSON.stringify(userObj)
+                      );
+                    } catch {
+                      // Ignore storage errors
+                    }
+                    setAuthName("");
+                    setAuthContact("");
+                    setAuthError("");
                     setMenuOpen(false);
                   }}
-                  style={goldSolidBtn}
+                  style={{ display: "grid", gap: "10px" }}
                 >
-                  Continue as Learner
-                </button>
+                  {authMode === "signup" && (
+                    <input
+                      type="text"
+                      value={authName}
+                      onChange={(e) => setAuthName(e.target.value)}
+                      placeholder="Full name"
+                      style={inputStyle}
+                    />
+                  )}
+
+                  <input
+                    type="text"
+                    value={authContact}
+                    onChange={(e) => setAuthContact(e.target.value)}
+                    placeholder="Email or mobile number"
+                    style={inputStyle}
+                  />
+
+                  {authError && (
+                    <div style={{ fontSize: "12px", color: "#eab308" }}>
+                      {authError}
+                    </div>
+                  )}
+
+                  <div
+                    style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}
+                  >
+                    <button type="submit" style={goldSolidBtn}>
+                      {authMode === "signup" ? "Create Account" : "Log In"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const guest = {
+                          userId: generateUniqueUserId("GUEST"),
+                          name: "Learner",
+                          contact: "guest",
+                        };
+                        setCurrentUser(guest);
+                        try {
+                          localStorage.setItem(
+                            "corsathi_user",
+                            JSON.stringify(guest)
+                          );
+                        } catch {
+                          // Ignore storage errors
+                        }
+                        setMenuOpen(false);
+                      }}
+                      style={goldOutlineBtn}
+                    >
+                      Continue as Learner
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
           </div>
@@ -1222,7 +1361,11 @@ export default function App() {
                   {sortedDirectoryCourses.length} subjects sorted alphabetically
                 </p>
               </div>
-              <button type="button" onClick={goToHomeCleanUrl} style={goldOutlineBtn}>
+              <button
+                type="button"
+                onClick={goToHomeCleanUrl}
+                style={goldOutlineBtn}
+              >
                 ← Back to Home
               </button>
             </div>
@@ -1296,7 +1439,11 @@ export default function App() {
               <h2 style={{ margin: 0, fontSize: "22px", color: "#eab308" }}>
                 Let&apos;s Train
               </h2>
-              <button type="button" onClick={goToHomeCleanUrl} style={goldOutlineBtn}>
+              <button
+                type="button"
+                onClick={goToHomeCleanUrl}
+                style={goldOutlineBtn}
+              >
                 ← Back to Home
               </button>
             </div>
@@ -1529,7 +1676,11 @@ export default function App() {
               <h2 style={{ margin: 0, color: "#eab308" }}>
                 {selectedCourse?.course_name || userGoal || "Explore Subject"}
               </h2>
-              <button type="button" onClick={goToHomeCleanUrl} style={goldOutlineBtn}>
+              <button
+                type="button"
+                onClick={goToHomeCleanUrl}
+                style={goldOutlineBtn}
+              >
                 ← Back to Home
               </button>
             </div>
