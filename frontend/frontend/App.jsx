@@ -659,6 +659,16 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("home"); // "home" | "train" | "explore"
   const [exploreSource, setExploreSource] = useState("subject");
 
+  // Let's Train tab state
+  const [trainAge, setTrainAge] = useState("");
+  const [trainEducation, setTrainEducation] = useState("");
+  const [trainStream, setTrainStream] = useState("");
+  const [trainGoal, setTrainGoal] = useState("");
+  const [trainError, setTrainError] = useState("");
+  const [trainSubmitted, setTrainSubmitted] = useState(false);
+  const [trainRecommendation, setTrainRecommendation] = useState("");
+  const [trainRecLoading, setTrainRecLoading] = useState(false);
+
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
@@ -791,6 +801,102 @@ export default function App() {
     fetchSubjectGuide(subjectTitle, subjectCategory, subjectLevel);
     fetchYouTubeVideos(subjectTitle, subjectCategory);
   }, [beginParams]);
+
+  const hasTrainOptionalInput = Boolean(
+    trainStream.trim() || trainGoal.trim()
+  );
+
+  const matchedTrainCourses = useMemo(() => {
+    const tokens = `${trainStream} ${trainGoal} ${trainEducation}`
+      .toLowerCase()
+      .split(/[\s,/&-]+/)
+      .filter((t) => t.length > 2);
+
+    if (courses.length === 0) return [];
+    if (tokens.length === 0) return courses.slice(0, 6);
+
+    const scored = courses
+      .map((course, idx) => {
+        const title = getCourseTitle(course, idx);
+        const haystack = `${title} ${course?.category || ""} ${
+          course?.difficulty_level || ""
+        } ${course?.description || ""}`.toLowerCase();
+        let score = 0;
+        tokens.forEach((tok) => {
+          if (haystack.includes(tok)) score += 1;
+        });
+        return { course, idx, score };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const positive = scored.filter((item) => item.score > 0);
+    return (positive.length > 0 ? positive : scored).slice(0, 6);
+  }, [courses, trainStream, trainEducation, trainGoal]);
+
+  useEffect(() => {
+    if (activeTab !== "train") return;
+    const ageNum = Number(trainAge);
+    const mandatoryOk =
+      Number.isFinite(ageNum) &&
+      ageNum >= 5 &&
+      ageNum <= 100 &&
+      Boolean(trainEducation.trim());
+
+    if (!mandatoryOk || !hasTrainOptionalInput) {
+      setTrainRecommendation("");
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setTrainRecLoading(true);
+      try {
+        const promptParts = [
+          `Age: ${ageNum}`,
+          `Highest Education: ${trainEducation.trim()}`,
+        ];
+        if (trainStream.trim()) {
+          promptParts.push(`Stream: ${trainStream.trim()}`);
+        }
+        if (trainGoal.trim()) {
+          promptParts.push(`Wants to learn: ${trainGoal.trim()}`);
+        }
+
+        const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            userGoal: `Recommend tailored courses, subjects, and a concise study path for a learner with ${promptParts.join(
+              ", "
+            )}.`,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data?.recommendation) {
+          setTrainRecommendation(data.recommendation);
+        }
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setTrainRecommendation("");
+        }
+      } finally {
+        setTrainRecLoading(false);
+      }
+    }, 450);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    activeTab,
+    trainAge,
+    trainEducation,
+    trainStream,
+    trainGoal,
+    hasTrainOptionalInput,
+  ]);
 
   const filteredCourses = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
@@ -1618,7 +1724,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Auth Modal: Log in / Sign in with Email/Phone, OTP & Unique User Password */}
+        {/* Auth Modal */}
         {authModalMode && (
           <div
             style={{
@@ -1658,7 +1764,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Social Sign-in / Log-in Buttons */}
             <div
               style={{
                 display: "grid",
@@ -1700,7 +1805,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Auth Method Switcher: Unique Password vs Email/Phone OTP */}
             <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
               <button
                 type="button"
@@ -1882,7 +1986,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Header with CorSathi Logo + Title */}
+        {/* Header */}
         <div style={{ textAlign: "center", marginBottom: "24px" }}>
           <CorSathiEmblem
             imageFailed={logoImageFailed}
@@ -1906,7 +2010,6 @@ export default function App() {
 
         {activeTab === "home" ? (
           <>
-            {/* Goal Input Form with Voice-to-Text & Picture Search */}
             <form onSubmit={handleRecommend}>
               <label
                 htmlFor="goal-input"
@@ -2078,7 +2181,6 @@ export default function App() {
                 </span>
               </div>
 
-              {/* Learning Goal & Discovery Section */}
               <div
                 style={{
                   marginTop: "12px",
@@ -2512,7 +2614,7 @@ export default function App() {
                 alignItems: "center",
                 gap: "10px",
                 flexWrap: "wrap",
-                marginBottom: "12px",
+                marginBottom: "14px",
               }}
             >
               <div>
@@ -2543,21 +2645,278 @@ export default function App() {
               </button>
             </div>
 
-            <div
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const ageNum = Number(trainAge);
+                if (
+                  !trainAge ||
+                  !Number.isFinite(ageNum) ||
+                  ageNum < 5 ||
+                  ageNum > 100
+                ) {
+                  setTrainError("Please enter a valid age (mandatory).");
+                  return;
+                }
+                if (!trainEducation.trim()) {
+                  setTrainError(
+                    "Please enter your highest education (mandatory)."
+                  );
+                  return;
+                }
+                setTrainError("");
+                setTrainSubmitted(true);
+              }}
               style={{
-                padding: "18px",
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: "12px",
+                padding: "14px",
                 borderRadius: "10px",
                 border: "1px solid rgba(234, 179, 8, 0.65)",
                 background: "rgba(9, 9, 11, 0.82)",
-                lineHeight: 1.6,
               }}
             >
-              <p style={{ margin: 0, color: "#ffffff", opacity: 0.92 }}>
-                This tab is ready for your training module. Whenever you decide
-                what should go inside <strong>Let&apos;s Train</strong>, tell me
-                and we will wire it up.
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Your age *
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={100}
+                  required
+                  value={trainAge}
+                  onChange={(e) => setTrainAge(e.target.value)}
+                  placeholder="e.g., 22"
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Your highest education *
+                </label>
+                <select
+                  required
+                  value={trainEducation}
+                  onChange={(e) => setTrainEducation(e.target.value)}
+                  style={inputStyle}
+                >
+                  <option value="">Select education</option>
+                  <option value="10th / Secondary">10th / Secondary</option>
+                  <option value="12th / Higher Secondary">
+                    12th / Higher Secondary
+                  </option>
+                  <option value="Diploma">Diploma</option>
+                  <option value="Undergraduate (B.Tech / B.Sc / B.Com / BA)">
+                    Undergraduate (B.Tech / B.Sc / B.Com / BA)
+                  </option>
+                  <option value="Postgraduate">Postgraduate</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Stream (optional — unlocks recommendations)
+                </label>
+                <input
+                  type="text"
+                  value={trainStream}
+                  onChange={(e) => setTrainStream(e.target.value)}
+                  placeholder="e.g., CSE, Commerce, Science, Arts"
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#eab308",
+                    marginBottom: "6px",
+                  }}
+                >
+                  What you want to learn (optional — unlocks recommendations)
+                </label>
+                <input
+                  type="text"
+                  value={trainGoal}
+                  onChange={(e) => setTrainGoal(e.target.value)}
+                  placeholder="e.g., Python, AI/ML, System Design"
+                  style={inputStyle}
+                />
+              </div>
+
+              <div
+                style={{ gridColumn: "1 / -1", display: "flex", gap: "10px" }}
+              >
+                <button type="submit" style={goldSolidBtn}>
+                  Show Courses &amp; Subjects
+                </button>
+              </div>
+            </form>
+
+            {trainError && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: "12px",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  border: "1.5px solid #eab308",
+                  color: "#eab308",
+                  background: "rgba(9, 9, 11, 0.9)",
+                  fontSize: "13px",
+                }}
+              >
+                {trainError}
+              </div>
+            )}
+
+            {hasTrainOptionalInput ? (
+              <div
+                style={{
+                  marginTop: "16px",
+                  padding: "14px",
+                  borderRadius: "10px",
+                  border: "1.5px solid #eab308",
+                  background: "rgba(9, 9, 11, 0.85)",
+                }}
+              >
+                <h3
+                  style={{
+                    margin: "0 0 8px",
+                    fontSize: "16px",
+                    color: "#eab308",
+                  }}
+                >
+                  Recommended For You
+                </h3>
+                {trainRecLoading ? (
+                  <p style={{ margin: 0, fontSize: "13px", color: "#eab308" }}>
+                    Generating recommendations...
+                  </p>
+                ) : trainRecommendation ? (
+                  <div style={{ lineHeight: 1.6 }}>
+                    <ReactMarkdown>{trainRecommendation}</ReactMarkdown>
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: "13px", opacity: 0.85 }}>
+                    Fill Age &amp; Highest Education to fetch AI recommendations
+                    for{" "}
+                    <strong>
+                      {[trainStream.trim(), trainGoal.trim()]
+                        .filter(Boolean)
+                        .join(" • ")}
+                    </strong>
+                    .
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p style={{ marginTop: "12px", fontSize: "12.5px", opacity: 0.8 }}>
+                Tip: Fill <strong>Stream</strong> or{" "}
+                <strong>What you want to learn</strong> to display personalized
+                recommendations.
               </p>
-            </div>
+            )}
+
+            {(trainSubmitted || matchedTrainCourses.length > 0) && (
+              <div style={{ marginTop: "20px" }}>
+                <h3
+                  style={{
+                    margin: "0 0 10px",
+                    fontSize: "16px",
+                    color: "#eab308",
+                  }}
+                >
+                  Courses &amp; Subjects
+                </h3>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+                    gap: "12px",
+                  }}
+                >
+                  {matchedTrainCourses.map(({ course, idx }) => {
+                    const title = getCourseTitle(course, idx);
+                    return (
+                      <div
+                        key={course.id || `${title}-${idx}`}
+                        onClick={() => handleSelectCourse(course, idx)}
+                        style={{
+                          padding: "12px",
+                          borderRadius: "10px",
+                          border: "1.5px solid #eab308",
+                          background: "rgba(9, 9, 11, 0.82)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, color: "#eab308" }}>
+                          {title}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "12px",
+                            opacity: 0.85,
+                            marginTop: "4px",
+                          }}
+                        >
+                          {course.category || "General"} •{" "}
+                          {course.difficulty_level || "All Levels"}
+                        </div>
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: "6px",
+                            marginTop: "10px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <ExploreButton
+                            compact
+                            label="Explore"
+                            onClick={() => handleSelectCourse(course, idx)}
+                          />
+                          <LetsBeginButton
+                            compact
+                            onClick={() => openSubjectInNewBrowserTab(course)}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div style={panelStyle}>
