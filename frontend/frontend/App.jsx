@@ -943,7 +943,15 @@ export default function App() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", ...pageBackgroundStyle }}>
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        ...pageBackgroundStyle,
+      }}
+    >
       {!bgImageFailed && (
         <img
           src={BACKGROUND_IMAGE_SRC}
@@ -954,7 +962,15 @@ export default function App() {
         />
       )}
 
-      <div style={{ maxWidth: "820px", margin: "0 auto", padding: "28px 18px 60px" }}>
+      <div
+        style={{
+          width: "100%",
+          maxWidth: "820px",
+          margin: "0 auto",
+          padding: "clamp(48px, 9vh, 96px) 18px 64px",
+          boxSizing: "border-box",
+        }}
+      >
         {/* Top Bar */}
         <div
           style={{
@@ -962,7 +978,7 @@ export default function App() {
             alignItems: "center",
             justifyContent: "space-between",
             gap: "12px",
-            marginBottom: "28px",
+            marginBottom: "32px",
           }}
         >
           <button
@@ -1084,7 +1100,7 @@ export default function App() {
         )}
 
         {/* Header */}
-        <div style={{ textAlign: "center", marginBottom: "32px" }}>
+        <div style={{ textAlign: "center", marginTop: "14px", marginBottom: "36px" }}>
           <CorSathiEmblem
             imageFailed={logoImageFailed}
             onImageError={() => setLogoImageFailed(true)}
