@@ -591,6 +591,9 @@ export default function App() {
   const [authMode, setAuthMode] = useState("login"); // "login" | "signup"
   const [authName, setAuthName] = useState("");
   const [authContact, setAuthContact] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [generatedOtp, setGeneratedOtp] = useState("");
+  const [otpInput, setOtpInput] = useState("");
   const [authError, setAuthError] = useState("");
 
   const [currentUser, setCurrentUser] = useState(() => {
@@ -1171,6 +1174,9 @@ export default function App() {
                       // Ignore storage errors
                     }
                     setAuthMode("login");
+                    setOtpSent(false);
+                    setGeneratedOtp("");
+                    setOtpInput("");
                     setAuthError("");
                   }}
                   style={goldOutlineBtn}
@@ -1185,6 +1191,9 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setAuthMode("login");
+                      setOtpSent(false);
+                      setGeneratedOtp("");
+                      setOtpInput("");
                       setAuthError("");
                     }}
                     style={{
@@ -1205,6 +1214,9 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setAuthMode("signup");
+                      setOtpSent(false);
+                      setGeneratedOtp("");
+                      setOtpInput("");
                       setAuthError("");
                     }}
                     style={{
@@ -1237,10 +1249,26 @@ export default function App() {
                       return;
                     }
 
+                    if (!otpSent) {
+                      const code = String(
+                        Math.floor(100000 + Math.random() * 900000)
+                      );
+                      setGeneratedOtp(code);
+                      setOtpSent(true);
+                      setAuthError(`Demo OTP sent: ${code}`);
+                      return;
+                    }
+
+                    if (otpInput.trim() !== generatedOtp) {
+                      setAuthError("Invalid OTP. Please check and try again.");
+                      return;
+                    }
+
                     const userObj = {
                       userId: generateUniqueUserId(nameTrim || contactTrim),
                       name: nameTrim || contactTrim.split("@")[0] || "Learner",
                       contact: contactTrim,
+                      provider: "otp",
                     };
 
                     setCurrentUser(userObj);
@@ -1254,6 +1282,9 @@ export default function App() {
                     }
                     setAuthName("");
                     setAuthContact("");
+                    setOtpSent(false);
+                    setGeneratedOtp("");
+                    setOtpInput("");
                     setAuthError("");
                     setMenuOpen(false);
                   }}
@@ -1277,6 +1308,16 @@ export default function App() {
                     style={inputStyle}
                   />
 
+                  {otpSent && (
+                    <input
+                      type="text"
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value)}
+                      placeholder="Enter 6-digit OTP"
+                      style={inputStyle}
+                    />
+                  )}
+
                   {authError && (
                     <div style={{ fontSize: "12px", color: "#eab308" }}>
                       {authError}
@@ -1287,22 +1328,27 @@ export default function App() {
                     style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}
                   >
                     <button type="submit" style={goldSolidBtn}>
-                      {authMode === "signup" ? "Create Account" : "Log In"}
+                      {otpSent
+                        ? "Verify OTP"
+                        : authMode === "signup"
+                        ? "Send OTP & Sign Up"
+                        : "Send OTP"}
                     </button>
 
                     <button
                       type="button"
                       onClick={() => {
-                        const guest = {
-                          userId: generateUniqueUserId("GUEST"),
-                          name: "Learner",
-                          contact: "guest",
+                        const googleUser = {
+                          userId: generateUniqueUserId("GOO"),
+                          name: "Google Learner",
+                          contact: "google-oauth",
+                          provider: "google",
                         };
-                        setCurrentUser(guest);
+                        setCurrentUser(googleUser);
                         try {
                           localStorage.setItem(
                             "corsathi_user",
-                            JSON.stringify(guest)
+                            JSON.stringify(googleUser)
                           );
                         } catch {
                           // Ignore storage errors
@@ -1311,7 +1357,32 @@ export default function App() {
                       }}
                       style={goldOutlineBtn}
                     >
-                      Continue as Learner
+                      Continue with Google
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fbUser = {
+                          userId: generateUniqueUserId("FBK"),
+                          name: "Facebook Learner",
+                          contact: "facebook-oauth",
+                          provider: "facebook",
+                        };
+                        setCurrentUser(fbUser);
+                        try {
+                          localStorage.setItem(
+                            "corsathi_user",
+                            JSON.stringify(fbUser)
+                          );
+                        } catch {
+                          // Ignore storage errors
+                        }
+                        setMenuOpen(false);
+                      }}
+                      style={goldOutlineBtn}
+                    >
+                      Continue with Facebook
                     </button>
                   </div>
                 </form>
