@@ -959,18 +959,18 @@ export default function App() {
           width: "100%",
           maxWidth: "820px",
           margin: "0 auto",
-          padding: "18px 18px 64px",
+          padding: "16px 18px 64px",
           boxSizing: "border-box",
         }}
       >
-        {/* Top Bar (Pinned at very top) */}
+        {/* 1. Top Bar (Sabse Upar) */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             gap: "12px",
-            marginBottom: "28px",
+            marginBottom: "24px",
           }}
         >
           <button
@@ -1090,6 +1090,20 @@ export default function App() {
             )}
           </div>
         )}
+
+        {/* 2. CorSathi Header (Top Bar ke neeche, Goal section ke upar) */}
+        <div style={{ textAlign: "center", marginBottom: "32px" }}>
+          <CorSathiEmblem
+            imageFailed={logoImageFailed}
+            onImageError={() => setLogoImageFailed(true)}
+          />
+          <h1 style={{ margin: 0, fontSize: "32px", fontWeight: 800, color: "#eab308" }}>
+            CorSathi
+          </h1>
+          <p style={{ margin: "8px 0 0", opacity: 0.9 }}>
+            AI-powered course recommendations tailored to your learning goals.
+          </p>
+        </div>
 
         {activeTab === "directory" ? (
           <div style={panelStyle}>
@@ -1386,8 +1400,8 @@ export default function App() {
           </div>
         ) : (
           <>
-            {/* Top Section: Goal & Chips */}
-            <form onSubmit={handleRecommend} style={{ marginBottom: "36px" }}>
+            {/* 3. Goal & Chips */}
+            <form onSubmit={handleRecommend} style={{ marginBottom: "32px" }}>
               <label
                 htmlFor="goal-input"
                 style={{ display: "block", fontWeight: 600, marginBottom: "10px", color: "#eab308" }}
@@ -1479,23 +1493,9 @@ export default function App() {
               </div>
             )}
 
-            {/* Middle Section: CorSathi Brand Header */}
-            <div style={{ textAlign: "center", marginTop: "32px", marginBottom: "32px" }}>
-              <CorSathiEmblem
-                imageFailed={logoImageFailed}
-                onImageError={() => setLogoImageFailed(true)}
-              />
-              <h1 style={{ margin: 0, fontSize: "32px", fontWeight: 800, color: "#eab308" }}>
-                CorSathi
-              </h1>
-              <p style={{ margin: "8px 0 0", opacity: 0.9 }}>
-                AI-powered course recommendations tailored to your learning goals.
-              </p>
-            </div>
-
-            {/* Bottom Section: Spotlight Card */}
+            {/* 4. Spotlight Card */}
             {activeSlideCourse && (
-              <div style={{ ...panelStyle, marginTop: "24px" }}>
+              <div style={panelStyle}>
                 <CourseArtwork
                   courseName={activeSlideTitle}
                   category={activeSlideCourse?.category}
