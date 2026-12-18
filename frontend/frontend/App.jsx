@@ -123,8 +123,8 @@ function TimeToFinishSection({ courseName, category, level, description }) {
   return (
     <div
       style={{
-        margin: "14px 0",
-        padding: "14px",
+        margin: "18px 0",
+        padding: "16px",
         borderRadius: "10px",
         border: "1.5px solid #eab308",
         background: "rgba(9, 9, 11, 0.92)",
@@ -328,7 +328,7 @@ function CourseArtwork({ courseName, category, level }) {
       style={{
         position: "relative",
         width: "100%",
-        height: "152px",
+        height: "156px",
         borderRadius: "10px",
         border: "1.5px solid #eab308",
         background: "rgba(9, 9, 11, 0.88)",
@@ -336,7 +336,7 @@ function CourseArtwork({ courseName, category, level }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "14px 16px",
+        padding: "16px 18px",
         boxSizing: "border-box",
       }}
     >
@@ -347,11 +347,11 @@ function CourseArtwork({ courseName, category, level }) {
             fontSize: "10.5px",
             fontWeight: 700,
             letterSpacing: "0.06em",
-            padding: "3px 8px",
+            padding: "4px 9px",
             borderRadius: "999px",
             border: "1px solid #eab308",
             color: "#eab308",
-            marginBottom: "8px",
+            marginBottom: "10px",
           }}
         >
           {theme.badge}
@@ -396,7 +396,7 @@ function ExploreButton({ label = "Explore", onClick, compact = false }) {
         onClick();
       }}
       style={{
-        padding: compact ? "4px 9px" : "5px 11px",
+        padding: compact ? "5px 10px" : "6px 12px",
         fontSize: compact ? "11.5px" : "12px",
         fontWeight: 700,
         borderRadius: "8px",
@@ -420,7 +420,7 @@ function LetsBeginButton({ onClick, compact = false }) {
         onClick();
       }}
       style={{
-        padding: compact ? "4px 9px" : "7px 14px",
+        padding: compact ? "5px 10px" : "7px 14px",
         fontSize: compact ? "11.5px" : "13px",
         fontWeight: 800,
         borderRadius: "8px",
@@ -447,21 +447,13 @@ function CorSathiEmblem({ imageFailed, onImageError }) {
           height: "64px",
           objectFit: "contain",
           borderRadius: "12px",
-          margin: "0 auto 8px",
+          margin: "0 auto 10px",
           display: "block",
         }}
       />
     );
   }
   return null;
-}
-
-function GoogleEmblem() {
-  return <span style={{ fontWeight: 800, color: "#4285F4" }}>G</span>;
-}
-
-function FacebookEmblem() {
-  return <span style={{ fontWeight: 800, color: "#1877F2" }}>f</span>;
 }
 
 function MicIcon({ active }) {
@@ -513,7 +505,6 @@ export default function App() {
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
-  const [courseSearch, setCourseSearch] = useState("");
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [courseOverview, setCourseOverview] = useState("");
   const [overviewLoading, setOverviewLoading] = useState(false);
@@ -533,30 +524,10 @@ export default function App() {
   const [autoPlaySlides, setAutoPlaySlides] = useState(true);
 
   const [listening, setListening] = useState(false);
-  const [pickedImage, setPickedImage] = useState(null);
   const recognitionRef = useRef(null);
   const fileInputRef = useRef(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState(null);
-  const [authMethod, setAuthMethod] = useState("password");
-  const [authName, setAuthName] = useState("");
-  const [authContact, setAuthContact] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
-  const [otpInput, setOtpInput] = useState("");
-  const [, setGeneratedOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpVerified, setOtpVerified] = useState(false);
-
-  const [registeredUsers, setRegisteredUsers] = useState(() => {
-    try {
-      const saved = localStorage.getItem("corsathi_users_db");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem("corsathi_user");
@@ -565,33 +536,12 @@ export default function App() {
       return null;
     }
   });
-  const [authMessage, setAuthMessage] = useState("");
 
   useEffect(() => {
     if (isTrainPage) {
       setActiveTab("train");
     }
   }, [isTrainPage]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("corsathi_users_db", JSON.stringify(registeredUsers));
-    } catch {
-      // Ignore
-    }
-  }, [registeredUsers]);
-
-  useEffect(() => {
-    try {
-      if (currentUser) {
-        localStorage.setItem("corsathi_user", JSON.stringify(currentUser));
-      } else {
-        localStorage.removeItem("corsathi_user");
-      }
-    } catch {
-      // Ignore
-    }
-  }, [currentUser]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -652,7 +602,8 @@ export default function App() {
       .filter((t) => t.length > 2);
 
     if (list.length === 0) return [];
-    if (tokens.length === 0) return list.slice(0, 6).map((course, idx) => ({ course, idx }));
+    if (tokens.length === 0)
+      return list.slice(0, 6).map((course, idx) => ({ course, idx }));
 
     const scored = list
       .map((course, idx) => {
@@ -732,19 +683,6 @@ export default function App() {
     trainGoal,
     hasTrainOptionalInput,
   ]);
-
-  const filteredCourses = useMemo(() => {
-    const q = courseSearch.trim().toLowerCase();
-    if (!q) return courses;
-    return courses.filter((c, idx) => {
-      const title = getCourseTitle(c, idx).toLowerCase();
-      return (
-        title.includes(q) ||
-        String(c?.category || "").toLowerCase().includes(q) ||
-        String(c?.difficulty_level || "").toLowerCase().includes(q)
-      );
-    });
-  }, [courses, courseSearch]);
 
   const rotatingQuickGoals = useMemo(() => {
     if (courses.length > 0) {
@@ -841,31 +779,6 @@ export default function App() {
     ]);
   }
 
-  async function handleExploreMore(topicText, sourceType = "goal") {
-    const cleanTopic = (topicText || "").trim();
-    if (!cleanTopic) return;
-    setActiveTab("explore");
-    setExploreSource(sourceType);
-    setExploreLoading(true);
-    setExploreDetail("");
-    fetchYouTubeVideos(cleanTopic, "");
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userGoal: `Provide an in-depth roadmap, key concepts, and projects for: "${cleanTopic}".`,
-        }),
-      });
-      const data = await res.json();
-      setExploreDetail(String(data?.recommendation || ""));
-    } catch {
-      setExploreDetail("Could not fetch extra details right now.");
-    } finally {
-      setExploreLoading(false);
-    }
-  }
-
   async function handleRecommend(e, overrideGoal = null) {
     if (e && e.preventDefault) e.preventDefault();
     setError("");
@@ -887,7 +800,9 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Something went wrong");
-      setRecommendation(String(data.recommendation || "No recommendation returned."));
+      setRecommendation(
+        String(data.recommendation || "No recommendation returned.")
+      );
     } catch (err) {
       setError(err.message || "Failed to connect to server.");
     } finally {
@@ -926,34 +841,6 @@ export default function App() {
     recognition.start();
   }
 
-  function handleImageSelect(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPickedImage({ name: file.name, previewUrl: String(reader.result || "") });
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function openAuthModal(mode, method = "password") {
-    setMenuOpen(false);
-    setAuthModalMode(mode);
-    setAuthMethod(method);
-    setAuthMessage("");
-  }
-
-  function handleSocialAuth(provider) {
-    const userId = generateUniqueUserId(provider);
-    setCurrentUser({ userId, name: `${provider} User`, contact: provider });
-    setAuthModalMode(null);
-  }
-
-  function handleLogout() {
-    setCurrentUser(null);
-    setMenuOpen(false);
-  }
-
   const activeSlideCourse =
     courses.length > 0 ? courses[slideIndex % courses.length] : null;
   const activeSlideTitle = activeSlideCourse
@@ -971,7 +858,7 @@ export default function App() {
     : { backgroundColor: "#09090b", color: "#ffffff" };
 
   const goldOutlineBtn = {
-    padding: "8px 14px",
+    padding: "9px 14px",
     fontSize: "13px",
     fontWeight: 700,
     borderRadius: "8px",
@@ -982,7 +869,7 @@ export default function App() {
   };
 
   const goldSolidBtn = {
-    padding: "9px 16px",
+    padding: "11px 18px",
     fontSize: "13.5px",
     fontWeight: 800,
     borderRadius: "8px",
@@ -993,16 +880,17 @@ export default function App() {
   };
 
   const panelStyle = {
-    marginTop: "20px",
-    padding: "16px",
-    borderRadius: "12px",
+    marginTop: "32px",
+    marginBottom: "28px",
+    padding: "22px",
+    borderRadius: "14px",
     border: "1.5px solid #eab308",
     background: "rgba(9, 9, 11, 0.78)",
   };
 
   const inputStyle = {
     width: "100%",
-    padding: "10px 12px",
+    padding: "12px 14px",
     fontSize: "14px",
     borderRadius: "8px",
     border: "1.5px solid #eab308",
@@ -1024,25 +912,26 @@ export default function App() {
         />
       )}
 
-      <div style={{ maxWidth: "820px", margin: "0 auto", padding: "24px 16px 48px" }}>
+      <div style={{ maxWidth: "820px", margin: "0 auto", padding: "28px 18px 60px" }}>
+        {/* Top Bar */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             gap: "12px",
-            marginBottom: "18px",
+            marginBottom: "28px",
           }}
         >
           <button
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
-            style={{ ...goldOutlineBtn, width: "40px", height: "40px", padding: 0 }}
+            style={{ ...goldOutlineBtn, width: "42px", height: "42px", padding: 0 }}
           >
             ⋮
           </button>
 
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <button
               type="button"
               onClick={() => {
@@ -1099,28 +988,46 @@ export default function App() {
         </div>
 
         {menuOpen && (
-          <div style={{ ...panelStyle, marginTop: 0, marginBottom: "14px" }}>
+          <div style={{ ...panelStyle, marginTop: 0, marginBottom: "24px" }}>
             {currentUser ? (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>{currentUser.name} ({currentUser.userId})</span>
-                <button type="button" onClick={handleLogout} style={goldOutlineBtn}>
+                <span>
+                  {currentUser.name} ({currentUser.userId})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentUser(null);
+                    setMenuOpen(false);
+                  }}
+                  style={goldOutlineBtn}
+                >
                   Log out
                 </button>
               </div>
             ) : (
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                <button type="button" onClick={() => openAuthModal("login")} style={goldOutlineBtn}>
-                  Log in
-                </button>
-                <button type="button" onClick={() => openAuthModal("signin")} style={goldSolidBtn}>
-                  Sign in
+              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentUser({
+                      userId: generateUniqueUserId("GUEST"),
+                      name: "Learner",
+                      contact: "guest",
+                    });
+                    setMenuOpen(false);
+                  }}
+                  style={goldSolidBtn}
+                >
+                  Continue as Learner
                 </button>
               </div>
             )}
           </div>
         )}
 
-        <div style={{ textAlign: "center", marginBottom: "24px" }}>
+        {/* Header */}
+        <div style={{ textAlign: "center", marginBottom: "32px" }}>
           <CorSathiEmblem
             imageFailed={logoImageFailed}
             onImageError={() => setLogoImageFailed(true)}
@@ -1128,7 +1035,7 @@ export default function App() {
           <h1 style={{ margin: 0, fontSize: "32px", fontWeight: 800, color: "#eab308" }}>
             CorSathi
           </h1>
-          <p style={{ margin: "6px 0 0", opacity: 0.9 }}>
+          <p style={{ margin: "8px 0 0", opacity: 0.9 }}>
             AI-powered course recommendations tailored to your learning goals.
           </p>
         </div>
@@ -1140,8 +1047,8 @@ export default function App() {
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                gap: "10px",
-                marginBottom: "14px",
+                gap: "12px",
+                marginBottom: "18px",
               }}
             >
               <h2 style={{ margin: 0, fontSize: "22px", color: "#eab308" }}>
@@ -1179,7 +1086,7 @@ export default function App() {
               style={{
                 display: "grid",
                 gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                gap: "12px",
+                gap: "16px",
               }}
             >
               <div>
@@ -1243,7 +1150,7 @@ export default function App() {
                 />
               </div>
 
-              <div style={{ gridColumn: "1 / -1" }}>
+              <div style={{ gridColumn: "1 / -1", marginTop: "4px" }}>
                 <button type="submit" style={goldSolidBtn}>
                   Show Courses &amp; Subjects
                 </button>
@@ -1256,7 +1163,7 @@ export default function App() {
 
             {hasTrainOptionalInput && (
               <div style={panelStyle}>
-                <h3 style={{ margin: "0 0 8px", color: "#eab308" }}>
+                <h3 style={{ margin: "0 0 10px", color: "#eab308" }}>
                   Recommended For You
                 </h3>
                 {trainRecLoading ? (
@@ -1268,15 +1175,15 @@ export default function App() {
             )}
 
             {(trainSubmitted || matchedTrainCourses.length > 0) && (
-              <div style={{ marginTop: "20px" }}>
-                <h3 style={{ margin: "0 0 10px", color: "#eab308" }}>
+              <div style={{ marginTop: "28px" }}>
+                <h3 style={{ margin: "0 0 14px", color: "#eab308" }}>
                   Courses &amp; Subjects
                 </h3>
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
-                    gap: "12px",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                    gap: "16px",
                   }}
                 >
                   {matchedTrainCourses.map(({ course, idx }) => {
@@ -1287,18 +1194,18 @@ export default function App() {
                         key={course.id || `${title}-${idx}`}
                         onClick={() => handleSelectCourse(course, idx)}
                         style={{
-                          padding: "12px",
-                          borderRadius: "10px",
+                          padding: "16px",
+                          borderRadius: "12px",
                           border: "1.5px solid #eab308",
                           background: "rgba(9, 9, 11, 0.85)",
                           cursor: "pointer",
                         }}
                       >
                         <div style={{ fontWeight: 700, color: "#eab308" }}>{title}</div>
-                        <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "4px" }}>
+                        <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "6px" }}>
                           {course.category || "General"} • {course.difficulty_level || "All Levels"}
                         </div>
-                        <div style={{ display: "flex", gap: "6px", marginTop: "10px" }}>
+                        <div style={{ display: "flex", gap: "8px", marginTop: "14px" }}>
                           <ExploreButton compact onClick={() => handleSelectCourse(course, idx)} />
                           <LetsBeginButton compact onClick={() => openSubjectInNewBrowserTab(course)} />
                         </div>
@@ -1311,7 +1218,15 @@ export default function App() {
           </div>
         ) : activeTab === "explore" ? (
           <div style={panelStyle}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "12px",
+                marginBottom: "16px",
+              }}
+            >
               <h2 style={{ margin: 0, color: "#eab308" }}>
                 {selectedCourse?.course_name || userGoal || "Explore Subject"}
               </h2>
@@ -1339,7 +1254,7 @@ export default function App() {
             )}
             {courseOverview && <ReactMarkdown>{String(courseOverview)}</ReactMarkdown>}
             {exploreDetail && <ReactMarkdown>{String(exploreDetail)}</ReactMarkdown>}
-            <div style={{ marginTop: "16px", display: "grid", gap: "10px" }}>
+            <div style={{ marginTop: "20px", display: "grid", gap: "12px" }}>
               {!ytLoading &&
                 ytVideos.map((vid) => (
                   <a
@@ -1348,8 +1263,8 @@ export default function App() {
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{
-                      padding: "10px",
-                      borderRadius: "8px",
+                      padding: "12px 14px",
+                      borderRadius: "10px",
                       border: "1px solid #eab308",
                       color: "#ffffff",
                       textDecoration: "none",
@@ -1362,8 +1277,12 @@ export default function App() {
           </div>
         ) : (
           <>
-            <form onSubmit={handleRecommend}>
-              <label htmlFor="goal-input" style={{ display: "block", fontWeight: 600, marginBottom: "8px", color: "#eab308" }}>
+            {/* Section 1: Goal & Chips */}
+            <form onSubmit={handleRecommend} style={{ marginBottom: "32px" }}>
+              <label
+                htmlFor="goal-input"
+                style={{ display: "block", fontWeight: 600, marginBottom: "10px", color: "#eab308" }}
+              >
                 What is your learning goal?
               </label>
               <div style={{ position: "relative" }}>
@@ -1373,9 +1292,9 @@ export default function App() {
                   value={userGoal}
                   onChange={(e) => setUserGoal(e.target.value.slice(0, MAX_GOAL_CHARS))}
                   placeholder="e.g., I want to transition into AI and machine learning in 3 months..."
-                  style={{ ...inputStyle, paddingRight: "86px" }}
+                  style={{ ...inputStyle, paddingRight: "96px" }}
                 />
-                <div style={{ position: "absolute", top: "10px", right: "10px", display: "flex", gap: "6px" }}>
+                <div style={{ position: "absolute", top: "10px", right: "10px", display: "flex", gap: "8px" }}>
                   <button type="button" onClick={handleToggleVoiceInput} style={goldOutlineBtn}>
                     <MicIcon active={listening} />
                   </button>
@@ -1383,10 +1302,24 @@ export default function App() {
                     <CameraIcon />
                   </button>
                 </div>
-                <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageSelect} style={{ display: "none" }} />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={() => {}}
+                  style={{ display: "none" }}
+                />
               </div>
 
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "10px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                  marginTop: "16px",
+                  marginBottom: "22px",
+                }}
+              >
                 {rotatingQuickGoals.map((goal) => (
                   <button
                     key={goal}
@@ -1395,14 +1328,14 @@ export default function App() {
                       setUserGoal(goal);
                       handleRecommend(null, goal);
                     }}
-                    style={goldOutlineBtn}
+                    style={{ ...goldOutlineBtn, padding: "10px 14px" }}
                   >
                     {goal}
                   </button>
                 ))}
               </div>
 
-              <div style={{ marginTop: "14px", display: "flex", gap: "10px" }}>
+              <div style={{ display: "flex", gap: "12px" }}>
                 <button type="submit" disabled={loading} style={goldSolidBtn}>
                   {loading ? "Finding Best Courses..." : "Get Recommendations"}
                 </button>
@@ -1413,7 +1346,7 @@ export default function App() {
 
             {recommendation && (
               <div style={panelStyle}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "12px" }}>
                   <h2 style={{ margin: 0, color: "#eab308" }}>Recommended Courses</h2>
                   <button type="button" onClick={handleCopy} style={goldOutlineBtn}>
                     {copied ? "Copied!" : "Copy"}
@@ -1423,6 +1356,7 @@ export default function App() {
               </div>
             )}
 
+            {/* Section 2: Spotlight Card */}
             {activeSlideCourse && (
               <div style={panelStyle}>
                 <CourseArtwork
@@ -1430,25 +1364,39 @@ export default function App() {
                   category={activeSlideCourse?.category}
                   level={activeSlideCourse?.difficulty_level}
                 />
-                <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                <div style={{ display: "flex", gap: "10px", marginTop: "16px" }}>
                   <ExploreButton onClick={() => handleSelectCourse(activeSlideCourse, slideIndex)} />
                   <LetsBeginButton onClick={() => openSubjectInNewBrowserTab(activeSlideCourse)} />
                 </div>
               </div>
             )}
 
-            {filteredCourses.length > 0 && (
-              <div style={{ marginTop: "24px", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: "12px" }}>
-                {filteredCourses.map((course, idx) => (
+            {/* Section 3: Available Courses Grid */}
+            {courses.length > 0 && (
+              <div
+                style={{
+                  marginTop: "36px",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
+                  gap: "18px",
+                }}
+              >
+                {courses.map((course, idx) => (
                   <div
                     key={course.id || idx}
                     onClick={() => handleSelectCourse(course, idx)}
-                    style={{ ...panelStyle, marginTop: 0, cursor: "pointer" }}
+                    style={{
+                      ...panelStyle,
+                      marginTop: 0,
+                      marginBottom: 0,
+                      padding: "18px",
+                      cursor: "pointer",
+                    }}
                   >
-                    <div style={{ fontWeight: 700, color: "#eab308" }}>
+                    <div style={{ fontWeight: 700, color: "#eab308", lineHeight: 1.35 }}>
                       {getCourseTitle(course, idx)}
                     </div>
-                    <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "4px" }}>
+                    <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "8px" }}>
                       {course.category || "General"} • {course.difficulty_level || "All Levels"}
                     </div>
                   </div>
