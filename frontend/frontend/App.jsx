@@ -40,26 +40,6 @@ function generateUniqueUserId(identifier = "") {
   return `CS-${tag}-${randomPart}`;
 }
 
-function generateUniquePassword(seedText = "") {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#!";
-  const base = hashText(`${seedText}${Date.now()}${Math.random()}`);
-  let pwd = "";
-  let state = base;
-  for (let i = 0; i < 10; i += 1) {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    pwd += chars[state % chars.length];
-  }
-  return `${pwd}#9`;
-}
-
-function normalizeContact(value = "") {
-  const trimmed = value.trim();
-  if (/^\+?\d[\d\s-]{6,15}$/.test(trimmed)) {
-    return trimmed.replace(/[^\d+]/g, "");
-  }
-  return trimmed.toLowerCase();
-}
-
 function getSubjectCompletionEstimate(
   courseName = "Subject",
   category = "General",
@@ -224,13 +204,38 @@ function isTrainStandaloneTab() {
   }
 }
 
+function isDirectoryStandaloneTab() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("directory") === "1";
+  } catch {
+    return false;
+  }
+}
+
 function openTrainInNewBrowserTab() {
   const url = new URL(window.location.href);
   url.searchParams.delete("begin");
+  url.searchParams.delete("directory");
   url.searchParams.delete("subject");
   url.searchParams.delete("category");
   url.searchParams.delete("level");
   url.searchParams.set("train", "1");
+
+  const opened = window.open(url.toString(), "_blank", "noopener,noreferrer");
+  if (!opened) {
+    window.history.replaceState({}, "", url.toString());
+  }
+}
+
+function openDirectoryInNewBrowserTab() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("begin");
+  url.searchParams.delete("train");
+  url.searchParams.delete("subject");
+  url.searchParams.delete("category");
+  url.searchParams.delete("level");
+  url.searchParams.set("directory", "1");
 
   const opened = window.open(url.toString(), "_blank", "noopener,noreferrer");
   if (!opened) {
@@ -257,6 +262,8 @@ function openSubjectInNewBrowserTab(
       : level;
 
   const url = new URL(window.location.href);
+  url.searchParams.delete("train");
+  url.searchParams.delete("directory");
   url.searchParams.set("begin", "1");
   url.searchParams.set("subject", title);
   url.searchParams.set("category", cat || "General");
@@ -488,9 +495,11 @@ function buildYouTubeSearchLinks(courseName, category) {
 export default function App() {
   const beginParams = useMemo(() => getBeginTabQueryParams(), []);
   const isTrainPage = useMemo(() => isTrainStandaloneTab(), []);
+  const isDirectoryPage = useMemo(() => isDirectoryStandaloneTab(), []);
 
-  const [activeTab, setActiveTab] = useState(isTrainPage ? "train" : "home");
-  const [exploreSource, setExploreSource] = useState("subject");
+  const [activeTab, setActiveTab] = useState(
+    isDirectoryPage ? "directory" : isTrainPage ? "train" : "home"
+  );
 
   // Let's Train tab state
   const [trainAge, setTrainAge] = useState("");
@@ -505,6 +514,7 @@ export default function App() {
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
+  const [directorySearch, setDirectorySearch] = useState("");
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [courseOverview, setCourseOverview] = useState("");
   const [overviewLoading, setOverviewLoading] = useState(false);
@@ -538,10 +548,12 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (isTrainPage) {
+    if (isDirectoryPage) {
+      setActiveTab("directory");
+    } else if (isTrainPage) {
       setActiveTab("train");
     }
-  }, [isTrainPage]);
+  }, [isDirectoryPage, isTrainPage]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -576,7 +588,6 @@ export default function App() {
   useEffect(() => {
     if (!beginParams.isBeginPage) return;
     setActiveTab("explore");
-    setExploreSource("subject");
     setSelectedCourse({
       course_name: beginParams.subject,
       category: beginParams.category,
@@ -590,9 +601,29 @@ export default function App() {
     fetchYouTubeVideos(beginParams.subject, beginParams.category);
   }, [beginParams]);
 
-  const hasTrainOptionalInput = Boolean(
-    trainStream.trim() || trainGoal.trim()
-  );
+  const sortedDirectoryCourses = useMemo(() => {
+    const list = Array.isArray(courses) ? courses.filter(Boolean) : [];
+    const q = directorySearch.trim().toLowerCase();
+
+    const filtered = q
+      ? list.filter((course, idx) => {
+          const title = getCourseTitle(course, idx).toLowerCase();
+          return (
+            title.includes(q) ||
+            String(course?.category || "").toLowerCase().includes(q) ||
+            String(course?.difficulty_level || "").toLowerCase().includes(q)
+          );
+        })
+      : list;
+
+    return [...filtered].sort((a, b) =>
+      getCourseTitle(a).localeCompare(getCourseTitle(b), undefined, {
+        sensitivity: "base",
+      })
+    );
+  }, [courses, directorySearch]);
+
+  const hasTrainOptionalInput = Boolean(trainStream.trim() || trainGoal.trim());
 
   const matchedTrainCourses = useMemo(() => {
     const list = Array.isArray(courses) ? courses.filter(Boolean) : [];
@@ -771,7 +802,6 @@ export default function App() {
       difficulty_level: level,
     });
     setActiveTab("explore");
-    setExploreSource("subject");
     setExploreDetail("");
     await Promise.all([
       fetchSubjectGuide(title, category, level),
@@ -839,6 +869,18 @@ export default function App() {
     recognition.onend = () => setListening(false);
     recognitionRef.current = recognition;
     recognition.start();
+  }
+
+  function goToHomeCleanUrl() {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("train");
+    cleanUrl.searchParams.delete("directory");
+    cleanUrl.searchParams.delete("begin");
+    cleanUrl.searchParams.delete("subject");
+    cleanUrl.searchParams.delete("category");
+    cleanUrl.searchParams.delete("level");
+    window.history.replaceState({}, "", cleanUrl.toString());
+    setActiveTab("home");
   }
 
   const activeSlideCourse =
@@ -934,12 +976,7 @@ export default function App() {
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <button
               type="button"
-              onClick={() => {
-                const cleanUrl = new URL(window.location.href);
-                cleanUrl.searchParams.delete("train");
-                window.history.replaceState({}, "", cleanUrl.toString());
-                setActiveTab("home");
-              }}
+              onClick={goToHomeCleanUrl}
               style={{
                 ...goldOutlineBtn,
                 background: activeTab === "home" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
@@ -966,6 +1003,26 @@ export default function App() {
               }}
             >
               Let&apos;s Train ↗
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("directory");
+                try {
+                  openDirectoryInNewBrowserTab();
+                } catch {
+                  // Fallback to in-tab Subject Directory view
+                }
+              }}
+              style={{
+                ...goldOutlineBtn,
+                background:
+                  activeTab === "directory" ? "#eab308" : "rgba(9, 9, 11, 0.85)",
+                color: activeTab === "directory" ? "#09090b" : "#eab308",
+              }}
+            >
+              Subject Directory ↗
             </button>
 
             <button
@@ -1040,7 +1097,74 @@ export default function App() {
           </p>
         </div>
 
-        {activeTab === "train" ? (
+        {activeTab === "directory" ? (
+          <div style={panelStyle}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "12px",
+                marginBottom: "18px",
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: "22px", color: "#eab308" }}>
+                  Subject Directory (A–Z)
+                </h2>
+                <p style={{ margin: "4px 0 0", fontSize: "13px", opacity: 0.85 }}>
+                  {sortedDirectoryCourses.length} subjects sorted alphabetically
+                </p>
+              </div>
+              <button type="button" onClick={goToHomeCleanUrl} style={goldOutlineBtn}>
+                ← Back to Home
+              </button>
+            </div>
+
+            <div style={{ marginBottom: "22px" }}>
+              <input
+                type="text"
+                value={directorySearch}
+                onChange={(e) => setDirectorySearch(e.target.value)}
+                placeholder="Search subjects, category, or level..."
+                style={inputStyle}
+              />
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
+                gap: "18px",
+              }}
+            >
+              {sortedDirectoryCourses.map((course, idx) => {
+                const title = getCourseTitle(course, idx);
+                return (
+                  <div
+                    key={course.id || `${title}-${idx}`}
+                    onClick={() => handleSelectCourse(course, idx)}
+                    style={{
+                      padding: "18px",
+                      borderRadius: "12px",
+                      border: "1.5px solid #eab308",
+                      background: "rgba(9, 9, 11, 0.88)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, color: "#eab308", lineHeight: 1.35 }}>
+                      {title}
+                    </div>
+                    <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "8px" }}>
+                      {course.category || "General"} • {course.difficulty_level || "All Levels"}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : activeTab === "train" ? (
           <div style={panelStyle}>
             <div
               style={{
@@ -1054,16 +1178,7 @@ export default function App() {
               <h2 style={{ margin: 0, fontSize: "22px", color: "#eab308" }}>
                 Let&apos;s Train
               </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  const cleanUrl = new URL(window.location.href);
-                  cleanUrl.searchParams.delete("train");
-                  window.history.replaceState({}, "", cleanUrl.toString());
-                  setActiveTab("home");
-                }}
-                style={goldOutlineBtn}
-              >
+              <button type="button" onClick={goToHomeCleanUrl} style={goldOutlineBtn}>
                 ← Back to Home
               </button>
             </div>
@@ -1230,7 +1345,7 @@ export default function App() {
               <h2 style={{ margin: 0, color: "#eab308" }}>
                 {selectedCourse?.course_name || userGoal || "Explore Subject"}
               </h2>
-              <button type="button" onClick={() => setActiveTab("home")} style={goldOutlineBtn}>
+              <button type="button" onClick={goToHomeCleanUrl} style={goldOutlineBtn}>
                 ← Back to Home
               </button>
             </div>
@@ -1335,9 +1450,23 @@ export default function App() {
                 ))}
               </div>
 
-              <div style={{ display: "flex", gap: "12px" }}>
+              <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
                 <button type="submit" disabled={loading} style={goldSolidBtn}>
                   {loading ? "Finding Best Courses..." : "Get Recommendations"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("directory");
+                    try {
+                      openDirectoryInNewBrowserTab();
+                    } catch {
+                      // Fallback to in-tab Subject Directory view
+                    }
+                  }}
+                  style={goldOutlineBtn}
+                >
+                  Subject Directory ↗
                 </button>
               </div>
             </form>
@@ -1368,39 +1497,6 @@ export default function App() {
                   <ExploreButton onClick={() => handleSelectCourse(activeSlideCourse, slideIndex)} />
                   <LetsBeginButton onClick={() => openSubjectInNewBrowserTab(activeSlideCourse)} />
                 </div>
-              </div>
-            )}
-
-            {/* Section 3: Available Courses Grid */}
-            {courses.length > 0 && (
-              <div
-                style={{
-                  marginTop: "36px",
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
-                  gap: "18px",
-                }}
-              >
-                {courses.map((course, idx) => (
-                  <div
-                    key={course.id || idx}
-                    onClick={() => handleSelectCourse(course, idx)}
-                    style={{
-                      ...panelStyle,
-                      marginTop: 0,
-                      marginBottom: 0,
-                      padding: "18px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <div style={{ fontWeight: 700, color: "#eab308", lineHeight: 1.35 }}>
-                      {getCourseTitle(course, idx)}
-                    </div>
-                    <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "8px" }}>
-                      {course.category || "General"} • {course.difficulty_level || "All Levels"}
-                    </div>
-                  </div>
-                ))}
               </div>
             )}
           </>
