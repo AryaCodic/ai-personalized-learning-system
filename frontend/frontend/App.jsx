@@ -215,10 +215,37 @@ function isDirectoryStandaloneTab() {
   }
 }
 
+function getCoachTabQueryParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("coach") === "1") {
+      return {
+        isCoachPage: true,
+        age: params.get("age") || "",
+        education: params.get("education") || "",
+        stream: params.get("stream") || "",
+        goal: params.get("goal") || "",
+        name: params.get("name") || "Learner",
+      };
+    }
+  } catch {
+    // Ignore URL parse errors
+  }
+  return {
+    isCoachPage: false,
+    age: "",
+    education: "",
+    stream: "",
+    goal: "",
+    name: "Learner",
+  };
+}
+
 function openTrainInNewBrowserTab() {
   const url = new URL(window.location.href);
   url.searchParams.delete("begin");
   url.searchParams.delete("directory");
+  url.searchParams.delete("coach");
   url.searchParams.delete("subject");
   url.searchParams.delete("category");
   url.searchParams.delete("level");
@@ -234,6 +261,7 @@ function openDirectoryInNewBrowserTab() {
   const url = new URL(window.location.href);
   url.searchParams.delete("begin");
   url.searchParams.delete("train");
+  url.searchParams.delete("coach");
   url.searchParams.delete("subject");
   url.searchParams.delete("category");
   url.searchParams.delete("level");
@@ -243,6 +271,24 @@ function openDirectoryInNewBrowserTab() {
   if (!opened) {
     window.history.replaceState({}, "", url.toString());
   }
+}
+
+function openCoachInNewBrowserTab({ age, education, stream, goal, name }) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("begin");
+  url.searchParams.delete("train");
+  url.searchParams.delete("directory");
+  url.searchParams.delete("subject");
+  url.searchParams.delete("category");
+  url.searchParams.delete("level");
+  url.searchParams.set("coach", "1");
+  if (age) url.searchParams.set("age", String(age));
+  if (education) url.searchParams.set("education", String(education));
+  if (stream) url.searchParams.set("stream", String(stream));
+  if (goal) url.searchParams.set("goal", String(goal));
+  if (name) url.searchParams.set("name", String(name));
+
+  window.open(url.toString(), "_blank", "noopener,noreferrer");
 }
 
 function openSubjectInNewBrowserTab(
@@ -266,12 +312,44 @@ function openSubjectInNewBrowserTab(
   const url = new URL(window.location.href);
   url.searchParams.delete("train");
   url.searchParams.delete("directory");
+  url.searchParams.delete("coach");
   url.searchParams.set("begin", "1");
   url.searchParams.set("subject", title);
   url.searchParams.set("category", cat || "General");
   url.searchParams.set("level", lvl || "All Levels");
 
   window.open(url.toString(), "_blank", "noopener,noreferrer");
+}
+
+function buildTrainingSteps(goal, education, stream) {
+  const topic = (goal || "your selected subject").trim();
+  const track = stream ? `${stream} track` : `${education || "core"} track`;
+  return [
+    {
+      id: 1,
+      title: `Step 1: Foundation & Mental Model (${topic})`,
+      objective: `Understand core vocabulary, prerequisites, and how ${topic} fits into ${track}.`,
+      task: `Write a 5-bullet summary of what problems ${topic} solves and list 2 tools you will use.`,
+    },
+    {
+      id: 2,
+      title: "Step 2: Core Mechanics & Guided Practice",
+      objective: `Work through essential patterns, syntax/workflows, and common mistakes in ${topic}.`,
+      task: "Complete 2 small exercises without copy-pasting; note any error messages.",
+    },
+    {
+      id: 3,
+      title: "Step 3: Mini Build & Real-World Application",
+      objective: `Apply ${topic} to a practical scenario tailored to your background.`,
+      task: "Build one compact project or case study and explain its architecture in 3 sentences.",
+    },
+    {
+      id: 4,
+      title: "Step 4: Self-Audit & Next Milestone",
+      objective: "Verify retention, identify weak spots, and lock in your next weekly target.",
+      task: "Answer 3 'why/how' questions from memory and schedule your next 30-min session.",
+    },
+  ];
 }
 
 function getCourseVisualTheme(category = "", courseName = "") {
@@ -546,24 +624,33 @@ function buildYouTubeSearchLinks(courseName, category) {
 
 export default function App() {
   const beginParams = useMemo(() => getBeginTabQueryParams(), []);
+  const coachParams = useMemo(() => getCoachTabQueryParams(), []);
   const isTrainPage = useMemo(() => isTrainStandaloneTab(), []);
   const isDirectoryPage = useMemo(() => isDirectoryStandaloneTab(), []);
 
   const [activeTab, setActiveTab] = useState(
-    isDirectoryPage ? "directory" : isTrainPage ? "train" : "home"
+    coachParams.isCoachPage
+      ? "coach"
+      : isDirectoryPage
+      ? "directory"
+      : isTrainPage
+      ? "train"
+      : "home"
   );
 
   // Let's Train tab state
-  const [trainAge, setTrainAge] = useState("");
-  const [trainEducation, setTrainEducation] = useState("");
-  const [trainStream, setTrainStream] = useState("");
-  const [trainGoal, setTrainGoal] = useState("");
+  const [trainAge, setTrainAge] = useState(coachParams.age || "");
+  const [trainEducation, setTrainEducation] = useState(
+    coachParams.education || ""
+  );
+  const [trainStream, setTrainStream] = useState(coachParams.stream || "");
+  const [trainGoal, setTrainGoal] = useState(coachParams.goal || "");
   const [trainError, setTrainError] = useState("");
   const [trainSubmitted, setTrainSubmitted] = useState(false);
   const [trainRecommendation, setTrainRecommendation] = useState("");
   const [trainRecLoading, setTrainRecLoading] = useState(false);
 
-  // NEW: Interactive Let's Train modal/drawer state inside Recommended For You
+  // Interactive Let's Train modal/drawer state inside Recommended For You
   const [showTrainModal, setShowTrainModal] = useState(false);
   const [trainModalTab, setTrainModalTab] = useState("profile"); // "profile" | "interests"
   const [draftAge, setDraftAge] = useState("");
@@ -571,6 +658,13 @@ export default function App() {
   const [draftStream, setDraftStream] = useState("");
   const [draftGoal, setDraftGoal] = useState("");
   const [interestsSavedNotice, setInterestsSavedNotice] = useState("");
+
+  // Step-by-step CorSathi AI Assistant tab state
+  const [coachStepIndex, setCoachStepIndex] = useState(0);
+  const [completedSteps, setCompletedSteps] = useState([]);
+  const [coachQuestion, setCoachQuestion] = useState("");
+  const [coachReply, setCoachReply] = useState("");
+  const [coachLoading, setCoachLoading] = useState(false);
 
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
@@ -648,12 +742,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isDirectoryPage) {
+    if (coachParams.isCoachPage) {
+      setActiveTab("coach");
+    } else if (isDirectoryPage) {
       setActiveTab("directory");
     } else if (isTrainPage) {
       setActiveTab("train");
     }
-  }, [isDirectoryPage, isTrainPage]);
+  }, [coachParams.isCoachPage, isDirectoryPage, isTrainPage]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -700,6 +796,72 @@ export default function App() {
     );
     fetchYouTubeVideos(beginParams.subject, beginParams.category);
   }, [beginParams]);
+
+  const trainingSteps = useMemo(
+    () =>
+      buildTrainingSteps(
+        trainGoal || userGoal,
+        trainEducation,
+        trainStream
+      ),
+    [trainGoal, userGoal, trainEducation, trainStream]
+  );
+
+  useEffect(() => {
+    if (activeTab !== "coach") return;
+    const currentStep = trainingSteps[coachStepIndex] || trainingSteps[0];
+    if (!currentStep) return;
+
+    let cancelled = false;
+    async function loadStepGuidance() {
+      setCoachLoading(true);
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userGoal: `Act as CorSathi AI Assistant. Train a learner (Age: ${
+              trainAge || "N/A"
+            }, Education: ${trainEducation || "N/A"}, Stream: ${
+              trainStream || "N/A"
+            }, Goal: ${
+              trainGoal || userGoal || "General learning"
+            }) step-by-step on "${currentStep.title}". Give a concise lesson, 1 practice prompt, and a quick check question.`,
+          }),
+        });
+        const data = await res.json();
+        if (!cancelled) {
+          setCoachReply(
+            String(
+              data?.recommendation ||
+                `**${currentStep.title}**\n\n${currentStep.objective}\n\n**Action:** ${currentStep.task}`
+            )
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setCoachReply(
+            `**${currentStep.title}**\n\n${currentStep.objective}\n\n**Action:** ${currentStep.task}`
+          );
+        }
+      } finally {
+        if (!cancelled) setCoachLoading(false);
+      }
+    }
+    loadStepGuidance();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTab,
+    coachStepIndex,
+    trainingSteps,
+    trainAge,
+    trainEducation,
+    trainStream,
+    trainGoal,
+    userGoal,
+  ]);
 
   const sortedDirectoryCourses = useMemo(() => {
     const list = Array.isArray(courses) ? courses.filter(Boolean) : [];
@@ -864,6 +1026,64 @@ export default function App() {
           draftStream || "N/A"
         }, Wants to learn: ${draftGoal || "General skills"}.`
       );
+    }
+  }
+
+  function handleBeginAiAssistantFromModal() {
+    const finalAge = draftAge || trainAge;
+    const finalEducation = draftEducation || trainEducation;
+    const finalStream = draftStream || trainStream;
+    const finalGoal = draftGoal || trainGoal || userGoal;
+
+    setTrainAge(finalAge);
+    setTrainEducation(finalEducation);
+    setTrainStream(finalStream);
+    setTrainGoal(finalGoal);
+    setShowTrainModal(false);
+    setCoachStepIndex(0);
+
+    try {
+      openCoachInNewBrowserTab({
+        age: finalAge,
+        education: finalEducation,
+        stream: finalStream,
+        goal: finalGoal,
+        name: currentUser?.name || "Learner",
+      });
+    } catch {
+      setActiveTab("coach");
+    }
+  }
+
+  async function handleAskCoach(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const q = coachQuestion.trim();
+    if (!q) return;
+    const currentStep = trainingSteps[coachStepIndex] || trainingSteps[0];
+    setCoachLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userGoal: `CorSathi AI Assistant reply for learner (Age: ${
+            trainAge || "N/A"
+          }, Education: ${trainEducation || "N/A"}, Stream: ${
+            trainStream || "N/A"
+          }, Goal: ${trainGoal || userGoal || "General"}) on "${
+            currentStep?.title || ""
+          }". Question: ${q}`,
+        }),
+      });
+      const data = await res.json();
+      setCoachReply(
+        String(data?.recommendation || "Could not generate a response right now.")
+      );
+      setCoachQuestion("");
+    } catch {
+      setCoachReply("Unable to reach CorSathi AI Assistant right now.");
+    } finally {
+      setCoachLoading(false);
     }
   }
 
@@ -1117,10 +1337,16 @@ export default function App() {
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete("train");
     cleanUrl.searchParams.delete("directory");
+    cleanUrl.searchParams.delete("coach");
     cleanUrl.searchParams.delete("begin");
     cleanUrl.searchParams.delete("subject");
     cleanUrl.searchParams.delete("category");
     cleanUrl.searchParams.delete("level");
+    cleanUrl.searchParams.delete("age");
+    cleanUrl.searchParams.delete("education");
+    cleanUrl.searchParams.delete("stream");
+    cleanUrl.searchParams.delete("goal");
+    cleanUrl.searchParams.delete("name");
     window.history.replaceState({}, "", cleanUrl.toString());
     setActiveTab("home");
   }
@@ -1197,6 +1423,8 @@ export default function App() {
     boxSizing: "border-box",
     outline: "none",
   };
+
+  const activeCoachStep = trainingSteps[coachStepIndex] || trainingSteps[0];
 
   return (
     <div style={{ minHeight: "100vh", ...pageBackgroundStyle }}>
@@ -1587,7 +1815,150 @@ export default function App() {
           </p>
         </div>
 
-        {activeTab === "directory" ? (
+        {activeTab === "coach" ? (
+          <div style={panelStyle}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "12px",
+                marginBottom: "16px",
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: "22px", color: "#eab308" }}>
+                  CorSathi AI Assistant
+                </h2>
+                <p style={{ margin: "4px 0 0", fontSize: "13px", opacity: 0.85 }}>
+                  Step-by-step guided training for{" "}
+                  <strong>{trainGoal || userGoal || "your goal"}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={goToHomeCleanUrl}
+                style={goldOutlineBtn}
+              >
+                ← Back to Home
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                flexWrap: "wrap",
+                marginBottom: "18px",
+              }}
+            >
+              {trainingSteps.map((step, idx) => {
+                const isDone = completedSteps.includes(step.id);
+                const isActive = idx === coachStepIndex;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => setCoachStepIndex(idx)}
+                    style={{
+                      ...navBtnStyle,
+                      padding: "7px 11px",
+                      fontSize: "11.5px",
+                      background: isActive
+                        ? "#eab308"
+                        : "rgba(9, 9, 11, 0.85)",
+                      color: isActive ? "#09090b" : "#eab308",
+                    }}
+                  >
+                    {isDone ? "✓ " : ""}Step {step.id}
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeCoachStep && (
+              <div
+                style={{
+                  padding: "16px",
+                  borderRadius: "12px",
+                  border: "1px solid rgba(234, 179, 8, 0.55)",
+                  background: "rgba(9, 9, 11, 0.9)",
+                  marginBottom: "16px",
+                }}
+              >
+                <div style={{ fontWeight: 800, color: "#eab308", fontSize: "16px" }}>
+                  {activeCoachStep.title}
+                </div>
+                <div style={{ fontSize: "13px", opacity: 0.9, marginTop: "6px" }}>
+                  {activeCoachStep.objective}
+                </div>
+                <div style={{ fontSize: "12.5px", color: "#eab308", marginTop: "8px" }}>
+                  Practice Task: {activeCoachStep.task}
+                </div>
+              </div>
+            )}
+
+            <div
+              style={{
+                padding: "16px",
+                borderRadius: "12px",
+                border: "1px solid rgba(234, 179, 8, 0.35)",
+                background: "rgba(9, 9, 11, 0.72)",
+                marginBottom: "16px",
+              }}
+            >
+              {coachLoading ? (
+                <p style={{ margin: 0, color: "#eab308" }}>
+                  CorSathi AI is preparing your step...
+                </p>
+              ) : (
+                <ReactMarkdown>{String(coachReply || "")}</ReactMarkdown>
+              )}
+            </div>
+
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeCoachStep && !completedSteps.includes(activeCoachStep.id)) {
+                    setCompletedSteps((prev) => [...prev, activeCoachStep.id]);
+                  }
+                  if (coachStepIndex < trainingSteps.length - 1) {
+                    setCoachStepIndex((prev) => prev + 1);
+                  }
+                }}
+                style={goldSolidBtn}
+              >
+                {coachStepIndex < trainingSteps.length - 1
+                  ? "Complete & Next Step →"
+                  : "Finish Training ✓"}
+              </button>
+              {coachStepIndex > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCoachStepIndex((prev) => prev - 1)}
+                  style={goldOutlineBtn}
+                >
+                  ← Previous Step
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleAskCoach} style={{ display: "flex", gap: "8px" }}>
+              <input
+                type="text"
+                value={coachQuestion}
+                onChange={(e) => setCoachQuestion(e.target.value)}
+                placeholder="Ask CorSathi AI about this step..."
+                style={{ ...inputStyle, flex: 1 }}
+              />
+              <button type="submit" disabled={coachLoading} style={goldOutlineBtn}>
+                Ask AI
+              </button>
+            </form>
+          </div>
+        ) : activeTab === "directory" ? (
           <div style={panelStyle}>
             <div
               style={{
@@ -1843,7 +2214,6 @@ export default function App() {
                   </ReactMarkdown>
                 )}
 
-                {/* NEW: Let's Train button inside Recommended For You highlighted section */}
                 <div
                   style={{
                     display: "flex",
@@ -2194,7 +2564,7 @@ export default function App() {
           </>
         )}
 
-        {/* NEW: Let's Train Tab/Modal showing user info & reading interests */}
+        {/* Let's Train Tab/Modal showing user info & reading interests */}
         {showTrainModal && (
           <div
             onClick={() => setShowTrainModal(false)}
@@ -2424,9 +2794,16 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => applyTrainModalChanges(true)}
-                  style={goldSolidBtn}
+                  style={goldOutlineBtn}
                 >
                   Save &amp; Refresh Path
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBeginAiAssistantFromModal}
+                  style={goldSolidBtn}
+                >
+                  Let&apos;s Begin ↗
                 </button>
               </div>
             </div>
