@@ -93,6 +93,7 @@ async function callGeminiModel(model, promptText) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(10000),
     body: JSON.stringify({
       systemInstruction: {
         parts: [
@@ -116,9 +117,9 @@ async function callGeminiModel(model, promptText) {
 
 async function generateCorSaAnswer(promptText) {
   if (process.env.GEMINI_API_KEY) {
-    const primary = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+    const primary = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const candidates = Array.from(
-      new Set([primary, "gemini-2.5-flash", "gemini-2.0-flash"])
+      new Set([primary, "gemini-3.5-flash-lite", "gemini-3.8-flash"])
     );
 
     for (const model of candidates) {
@@ -139,41 +140,46 @@ async function generateCorSaAnswer(promptText) {
           const retryable = [429, 500, 502, 503, 504].includes(result.status);
           if (!retryable) break;
 
-          await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
         } catch (err) {
           console.error("Gemini fetch exception:", model, err?.message || err);
-          await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
         }
       }
     }
   }
 
   if (process.env.OPENAI_API_KEY) {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are CorSa, the AI tutor inside CorSathi. Answer ANY question directly, accurately, and clearly. Do NOT use a 'Recommended Path for:' template or dump course lists unless asked.",
-          },
-          { role: "user", content: promptText },
-        ],
-      }),
-    });
+    try {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are CorSa, the AI tutor inside CorSathi. Answer ANY question directly, accurately, and clearly. Do NOT use a 'Recommended Path for:' template or dump course lists unless asked.",
+            },
+            { role: "user", content: promptText },
+          ],
+        }),
+      });
 
-    const data = await res.json();
-    const text = data?.choices?.[0]?.message?.content?.trim();
-    if (res.ok && text) {
-      return text;
+      const data = await res.json();
+      const text = data?.choices?.[0]?.message?.content?.trim();
+      if (res.ok && text) {
+        return text;
+      }
+      console.error("OpenAI API error:", res.status, data?.error || data);
+    } catch (err) {
+      console.error("OpenAI fetch exception:", err?.message || err);
     }
-    console.error("OpenAI API error:", res.status, data?.error || data);
   }
 
   const questionMatch = promptText.match(/Question:\s*(.+)$/is);
@@ -362,6 +368,8 @@ app.post("/api/recommend", async (req, res) => {
   try {
     const userGoal = String(req.body?.userGoal || "").trim();
     const mode = String(req.body?.mode || "recommend").toLowerCase();
+    console.log("POST /api/recommend hit", { mode, len: userGoal.length });
+
     if (!userGoal) {
       return res.status(400).json({ error: "userGoal is required." });
     }
