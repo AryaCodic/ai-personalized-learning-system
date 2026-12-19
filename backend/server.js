@@ -85,6 +85,80 @@ function generateUserId(nameOrContact = "USR") {
   return `CS-${tag}-${randomDigits}`;
 }
 
+async function generateCorSaAnswer(promptText) {
+  if (process.env.GEMINI_API_KEY) {
+    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [
+            {
+              text: "You are CorSa, the AI tutor inside CorSathi. Answer ANY question directly, accurately, and clearly (concepts, code, math, career, study plans, doubts). Do NOT return a 'Recommended Path for:' template or dump unrelated course lists unless explicitly asked.",
+            },
+          ],
+        },
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+      }),
+    });
+
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts
+      ?.map((p) => p?.text || "")
+      .join("")
+      .trim();
+
+    if (res.ok && text) {
+      return text;
+    }
+  }
+
+  if (process.env.OPENAI_API_KEY) {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are CorSa, the AI tutor inside CorSathi. Answer ANY question directly, accurately, and clearly. Do NOT use a 'Recommended Path for:' template or dump course lists unless asked.",
+          },
+          { role: "user", content: promptText },
+        ],
+      }),
+    });
+
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content?.trim();
+    if (res.ok && text) {
+      return text;
+    }
+  }
+
+  const questionMatch = promptText.match(/Question:\s*(.+)$/is);
+  const cleanQuestion = (questionMatch?.[1] || promptText).trim();
+  return [
+    `**CorSa (Offline Tutor Mode)**`,
+    ``,
+    `Question: **${cleanQuestion}**`,
+    ``,
+    `Direct guidance:`,
+    `1. Break the problem into its core definition, inputs/constraints, and expected output.`,
+    `2. Test a minimal example first, then verify edge cases.`,
+    `3. Set \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` on the server for full live generative Q&A.`,
+  ].join("\n");
+}
+
 async function ensureTables() {
   if (!pool) return;
   await pool.query(`
@@ -252,12 +326,23 @@ app.get("/api/courses", async (_req, res) => {
   }
 });
 
-// Course recommendation endpoint
+// Course recommendation & Ask CorSa Q&A endpoint
 app.post("/api/recommend", async (req, res) => {
   try {
     const userGoal = String(req.body?.userGoal || "").trim();
+    const mode = String(req.body?.mode || "recommend").toLowerCase();
     if (!userGoal) {
       return res.status(400).json({ error: "userGoal is required." });
+    }
+
+    if (mode === "qa") {
+      const answer = await generateCorSaAnswer(userGoal);
+      return res.json({
+        mode: "qa",
+        recommendation: answer,
+        reply: answer,
+        answer,
+      });
     }
 
     let availableCourses = [];
