@@ -692,6 +692,7 @@ export default function App() {
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef(null);
   const fileInputRef = useRef(null);
+  const coachScrollRef = useRef(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [authMode, setAuthMode] = useState("login"); // "login" | "signup"
@@ -807,6 +808,41 @@ export default function App() {
       ),
     [trainGoal, userGoal, trainEducation, trainStream]
   );
+
+  // Persist saved Q&A history per goal & step in localStorage
+  const coachStorageKey = useMemo(() => {
+    const scope = `${trainGoal || userGoal || "general"}::${coachStepIndex}`;
+    return `corsathi_coach_history_${encodeURIComponent(scope)}`;
+  }, [trainGoal, userGoal, coachStepIndex]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(coachStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setCoachMessages(parsed);
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setCoachMessages([]);
+  }, [coachStorageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(coachStorageKey, JSON.stringify(coachMessages));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [coachStorageKey, coachMessages]);
+
+  useEffect(() => {
+    if (!coachScrollRef.current) return;
+    coachScrollRef.current.scrollTop = coachScrollRef.current.scrollHeight;
+  }, [coachMessages, coachLoading]);
 
   useEffect(() => {
     if (activeTab !== "coach") return;
@@ -1136,6 +1172,15 @@ export default function App() {
       setCoachMessages((prev) => [...prev, { role: "assistant", text: fallback }]);
     } finally {
       setCoachLoading(false);
+    }
+  }
+
+  function handleClearCoachHistory() {
+    setCoachMessages([]);
+    try {
+      localStorage.removeItem(coachStorageKey);
+    } catch {
+      // Ignore storage errors
     }
   }
 
@@ -1960,7 +2005,7 @@ export default function App() {
                 marginBottom: "16px",
               }}
             >
-              {coachLoading ? (
+              {coachLoading && coachMessages.length === 0 ? (
                 <p style={{ margin: 0, color: "#eab308" }}>
                   CorSathi AI is preparing your step...
                 </p>
@@ -1969,60 +2014,105 @@ export default function App() {
               )}
             </div>
 
-            {coachMessages.length > 0 && (
-              <div
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "8px",
+                marginBottom: "8px",
+              }}
+            >
+              <span
                 style={{
-                  display: "grid",
-                  gap: "10px",
-                  marginBottom: "16px",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#eab308",
                 }}
               >
-                {coachMessages.map((msg, i) => (
+                Saved Q&amp;A Box ({Math.floor(coachMessages.length / 2)} saved)
+              </span>
+              {coachMessages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearCoachHistory}
+                  style={{
+                    ...navBtnStyle,
+                    padding: "4px 9px",
+                    fontSize: "11px",
+                  }}
+                >
+                  Clear History
+                </button>
+              )}
+            </div>
+
+            <div
+              ref={coachScrollRef}
+              style={{
+                maxHeight: "380px",
+                overflowY: "auto",
+                padding: "14px",
+                borderRadius: "12px",
+                border: "1.5px solid #eab308",
+                background: "rgba(9, 9, 11, 0.85)",
+                display: "grid",
+                gap: "12px",
+                marginBottom: "16px",
+                scrollBehavior: "smooth",
+              }}
+            >
+              {coachMessages.length === 0 && !coachLoading && (
+                <div style={{ fontSize: "13px", opacity: 0.78, color: "#eab308" }}>
+                  Ask a question below — your new question and CorSa&apos;s answer
+                  will appear here and stay saved for scrolling.
+                </div>
+              )}
+
+              {coachMessages.map((msg, i) => (
+                <div
+                  key={`${msg.role}-${i}`}
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: "10px",
+                    border:
+                      msg.role === "user"
+                        ? "1px solid rgba(234, 179, 8, 0.35)"
+                        : "1.5px solid #eab308",
+                    background:
+                      msg.role === "user"
+                        ? "rgba(38, 38, 42, 0.78)"
+                        : "rgba(9, 9, 11, 0.96)",
+                  }}
+                >
                   <div
-                    key={`${msg.role}-${i}`}
                     style={{
-                      padding: "12px 14px",
-                      borderRadius: "10px",
-                      border:
-                        msg.role === "user"
-                          ? "1px solid rgba(234, 179, 8, 0.35)"
-                          : "1.5px solid #eab308",
-                      background:
-                        msg.role === "user"
-                          ? "rgba(38, 38, 42, 0.72)"
-                          : "rgba(9, 9, 11, 0.92)",
+                      fontSize: "11px",
+                      fontWeight: 800,
+                      color: "#eab308",
+                      marginBottom: "4px",
                     }}
                   >
-                    <div
-                      style={{
-                        fontSize: "11px",
-                        fontWeight: 800,
-                        color: "#eab308",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      {msg.role === "user" ? "You" : "CorSa"}
-                    </div>
-                    <ReactMarkdown>{String(msg.text || "")}</ReactMarkdown>
+                    {msg.role === "user" ? "You" : "CorSa"}
                   </div>
-                ))}
-              </div>
-            )}
+                  <ReactMarkdown>{String(msg.text || "")}</ReactMarkdown>
+                </div>
+              ))}
 
-            {coachLoading && (
-              <div
-                style={{
-                  padding: "10px 14px",
-                  borderRadius: "10px",
-                  border: "1px dashed rgba(234, 179, 8, 0.55)",
-                  color: "#eab308",
-                  fontSize: "12.5px",
-                  marginBottom: "14px",
-                }}
-              >
-                CorSa is thinking...
-              </div>
-            )}
+              {coachLoading && (
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    border: "1px dashed rgba(234, 179, 8, 0.55)",
+                    color: "#eab308",
+                    fontSize: "12.5px",
+                  }}
+                >
+                  CorSa is thinking...
+                </div>
+              )}
+            </div>
 
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px" }}>
               <button
