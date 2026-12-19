@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 
 const API_BASE_URL = "https://ai-personalized-learning-system-1.onrender.com";
+const GOOGLE_CLIENT_ID = import.meta.env?.VITE_GOOGLE_CLIENT_ID || "";
+const FACEBOOK_APP_ID = import.meta.env?.VITE_FACEBOOK_APP_ID || "";
 const YOUTUBE_API_KEY = ""; // Optional: add YouTube Data API v3 key for live video results
 const MAX_GOAL_CHARS = 300;
 const BASE_PATH = import.meta.env?.BASE_URL || "/";
@@ -592,8 +594,8 @@ export default function App() {
   const [authName, setAuthName] = useState("");
   const [authContact, setAuthContact] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const [generatedOtp, setGeneratedOtp] = useState("");
   const [otpInput, setOtpInput] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
 
   const [currentUser, setCurrentUser] = useState(() => {
@@ -604,6 +606,37 @@ export default function App() {
       return null;
     }
   });
+
+  useEffect(() => {
+    if (!FACEBOOK_APP_ID || typeof window === "undefined") return;
+    if (window.FB) {
+      window.FB.init({
+        appId: FACEBOOK_APP_ID,
+        cookie: true,
+        xfbml: false,
+        version: "v20.0",
+      });
+      return;
+    }
+    const prevAsyncInit = window.fbAsyncInit;
+    window.fbAsyncInit = function () {
+      window.FB.init({
+        appId: FACEBOOK_APP_ID,
+        cookie: true,
+        xfbml: false,
+        version: "v20.0",
+      });
+      if (typeof prevAsyncInit === "function") prevAsyncInit();
+    };
+    if (!document.getElementById("facebook-jssdk")) {
+      const script = document.createElement("script");
+      script.id = "facebook-jssdk";
+      script.src = "https://connect.facebook.net/en_US/sdk.js";
+      script.async = true;
+      script.defer = true;
+      document.body.appendChild(script);
+    }
+  }, []);
 
   useEffect(() => {
     if (isDirectoryPage) {
@@ -929,6 +962,110 @@ export default function App() {
     recognition.start();
   }
 
+  function completeAuthSession(userObj) {
+    const normalizedUser = {
+      userId: userObj?.userId || generateUniqueUserId(userObj?.name || "USR"),
+      name: userObj?.name || "Learner",
+      contact: userObj?.contact || "",
+      provider: userObj?.provider || "otp",
+    };
+    setCurrentUser(normalizedUser);
+    try {
+      localStorage.setItem("corsathi_user", JSON.stringify(normalizedUser));
+    } catch {
+      // Ignore storage errors
+    }
+    setAuthName("");
+    setAuthContact("");
+    setOtpSent(false);
+    setOtpInput("");
+    setAuthError("");
+    setMenuOpen(false);
+  }
+
+  async function handleGoogleSignIn() {
+    setAuthError("");
+    if (!GOOGLE_CLIENT_ID || !window.google?.accounts?.oauth2) {
+      setAuthError("Google sign-in is not configured yet.");
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: "openid email profile",
+        callback: async (tokenResp) => {
+          if (!tokenResp?.access_token) {
+            setAuthLoading(false);
+            setAuthError("Google sign-in cancelled.");
+            return;
+          }
+          try {
+            const res = await fetch(`${API_BASE_URL}/api/auth/oauth`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                provider: "google",
+                token: tokenResp.access_token,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.user) {
+              setAuthError(data?.error || "Google login failed.");
+              return;
+            }
+            completeAuthSession({ ...data.user, provider: "google" });
+          } catch {
+            setAuthError("Unable to verify Google login with server.");
+          } finally {
+            setAuthLoading(false);
+          }
+        },
+      });
+      client.requestAccessToken();
+    } catch {
+      setAuthLoading(false);
+      setAuthError("Google sign-in failed.");
+    }
+  }
+
+  function handleFacebookSignIn() {
+    setAuthError("");
+    if (!FACEBOOK_APP_ID || !window.FB) {
+      setAuthError("Facebook sign-in is not configured yet.");
+      return;
+    }
+    setAuthLoading(true);
+    window.FB.login(
+      async (resp) => {
+        const token = resp?.authResponse?.accessToken;
+        if (!token) {
+          setAuthLoading(false);
+          setAuthError("Facebook sign-in cancelled.");
+          return;
+        }
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/auth/oauth`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ provider: "facebook", token }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data?.user) {
+            setAuthError(data?.error || "Facebook login failed.");
+            return;
+          }
+          completeAuthSession({ ...data.user, provider: "facebook" });
+        } catch {
+          setAuthError("Unable to verify Facebook login with server.");
+        } finally {
+          setAuthLoading(false);
+        }
+      },
+      { scope: "public_profile,email" }
+    );
+  }
+
   function goToHomeCleanUrl() {
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete("train");
@@ -1175,7 +1312,6 @@ export default function App() {
                     }
                     setAuthMode("login");
                     setOtpSent(false);
-                    setGeneratedOtp("");
                     setOtpInput("");
                     setAuthError("");
                   }}
@@ -1192,7 +1328,6 @@ export default function App() {
                     onClick={() => {
                       setAuthMode("login");
                       setOtpSent(false);
-                      setGeneratedOtp("");
                       setOtpInput("");
                       setAuthError("");
                     }}
@@ -1215,7 +1350,6 @@ export default function App() {
                     onClick={() => {
                       setAuthMode("signup");
                       setOtpSent(false);
-                      setGeneratedOtp("");
                       setOtpInput("");
                       setAuthError("");
                     }}
@@ -1235,7 +1369,7 @@ export default function App() {
                 </div>
 
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     const contactTrim = authContact.trim();
                     const nameTrim = authName.trim();
@@ -1249,44 +1383,64 @@ export default function App() {
                       return;
                     }
 
-                    if (!otpSent) {
-                      const code = String(
-                        Math.floor(100000 + Math.random() * 900000)
-                      );
-                      setGeneratedOtp(code);
-                      setOtpSent(true);
-                      setAuthError(`Demo OTP sent: ${code}`);
-                      return;
-                    }
-
-                    if (otpInput.trim() !== generatedOtp) {
-                      setAuthError("Invalid OTP. Please check and try again.");
-                      return;
-                    }
-
-                    const userObj = {
-                      userId: generateUniqueUserId(nameTrim || contactTrim),
-                      name: nameTrim || contactTrim.split("@")[0] || "Learner",
-                      contact: contactTrim,
-                      provider: "otp",
-                    };
-
-                    setCurrentUser(userObj);
-                    try {
-                      localStorage.setItem(
-                        "corsathi_user",
-                        JSON.stringify(userObj)
-                      );
-                    } catch {
-                      // Ignore storage errors
-                    }
-                    setAuthName("");
-                    setAuthContact("");
-                    setOtpSent(false);
-                    setGeneratedOtp("");
-                    setOtpInput("");
+                    setAuthLoading(true);
                     setAuthError("");
-                    setMenuOpen(false);
+
+                    try {
+                      if (!otpSent) {
+                        const res = await fetch(`${API_BASE_URL}/api/auth/send-otp`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            mode: authMode,
+                            name: nameTrim,
+                            contact: contactTrim,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                          setAuthError(data?.error || "Could not send OTP.");
+                          return;
+                        }
+                        setOtpSent(true);
+                        setAuthError(
+                          data?.message ||
+                            "OTP sent. Please check your email or SMS."
+                        );
+                        return;
+                      }
+
+                      const otpTrim = otpInput.trim();
+                      if (!otpTrim) {
+                        setAuthError("Please enter the 6-digit OTP.");
+                        return;
+                      }
+
+                      const res = await fetch(`${API_BASE_URL}/api/auth/verify-otp`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          name: nameTrim,
+                          contact: contactTrim,
+                          otp: otpTrim,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok || !data?.verified || !data?.user) {
+                        setAuthError(data?.error || "Invalid or expired OTP.");
+                        return;
+                      }
+
+                      completeAuthSession({
+                        ...data.user,
+                        name: nameTrim || data.user.name,
+                        provider: "otp",
+                      });
+                    } catch {
+                      setAuthError("Unable to reach authentication server.");
+                    } finally {
+                      setAuthLoading(false);
+                    }
                   }}
                   style={{ display: "grid", gap: "10px" }}
                 >
@@ -1327,8 +1481,14 @@ export default function App() {
                   <div
                     style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}
                   >
-                    <button type="submit" style={goldSolidBtn}>
-                      {otpSent
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      style={goldSolidBtn}
+                    >
+                      {authLoading
+                        ? "Please wait..."
+                        : otpSent
                         ? "Verify OTP"
                         : authMode === "signup"
                         ? "Send OTP & Sign Up"
@@ -1337,24 +1497,8 @@ export default function App() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        const googleUser = {
-                          userId: generateUniqueUserId("GOO"),
-                          name: "Google Learner",
-                          contact: "google-oauth",
-                          provider: "google",
-                        };
-                        setCurrentUser(googleUser);
-                        try {
-                          localStorage.setItem(
-                            "corsathi_user",
-                            JSON.stringify(googleUser)
-                          );
-                        } catch {
-                          // Ignore storage errors
-                        }
-                        setMenuOpen(false);
-                      }}
+                      disabled={authLoading}
+                      onClick={handleGoogleSignIn}
                       style={goldOutlineBtn}
                     >
                       Continue with Google
@@ -1362,24 +1506,8 @@ export default function App() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        const fbUser = {
-                          userId: generateUniqueUserId("FBK"),
-                          name: "Facebook Learner",
-                          contact: "facebook-oauth",
-                          provider: "facebook",
-                        };
-                        setCurrentUser(fbUser);
-                        try {
-                          localStorage.setItem(
-                            "corsathi_user",
-                            JSON.stringify(fbUser)
-                          );
-                        } catch {
-                          // Ignore storage errors
-                        }
-                        setMenuOpen(false);
-                      }}
+                      disabled={authLoading}
+                      onClick={handleFacebookSignIn}
                       style={goldOutlineBtn}
                     >
                       Continue with Facebook
