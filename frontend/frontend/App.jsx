@@ -664,6 +664,7 @@ export default function App() {
   const [completedSteps, setCompletedSteps] = useState([]);
   const [coachQuestion, setCoachQuestion] = useState("");
   const [coachReply, setCoachReply] = useState("");
+  const [coachMessages, setCoachMessages] = useState([]);
   const [coachLoading, setCoachLoading] = useState(false);
 
   const [userGoal, setUserGoal] = useState("");
@@ -1059,29 +1060,54 @@ export default function App() {
     if (e && e.preventDefault) e.preventDefault();
     const q = coachQuestion.trim();
     if (!q) return;
+
     const currentStep = trainingSteps[coachStepIndex] || trainingSteps[0];
+    const nextHistory = [...coachMessages, { role: "user", text: q }];
+    setCoachMessages(nextHistory);
+    setCoachQuestion("");
     setCoachLoading(true);
+
+    const recentContext = nextHistory
+      .slice(-4)
+      .map((m) => `${m.role === "user" ? "Learner" : "CorSa"}: ${m.text}`)
+      .join("\n");
+
     try {
       const res = await fetch(`${API_BASE_URL}/api/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userGoal: `CorSathi AI Assistant reply for learner (Age: ${
-            trainAge || "N/A"
-          }, Education: ${trainEducation || "N/A"}, Stream: ${
-            trainStream || "N/A"
-          }, Goal: ${trainGoal || userGoal || "General"}) on "${
-            currentStep?.title || ""
-          }". Question: ${q}`,
+          mode: "qa",
+          userGoal: [
+            "You are CorSa, the AI tutor inside CorSathi.",
+            "Answer ANY question directly, accurately, and clearly—do NOT just dump a course list unless explicitly asked.",
+            "Use simple explanations, examples, or steps where helpful, and keep learner context in mind without over-repeating it.",
+            `Learner Profile: Age ${trainAge || "N/A"}, Education ${
+              trainEducation || "N/A"
+            }, Stream ${trainStream || "N/A"}, Goal ${
+              trainGoal || userGoal || "General learning"
+            }.`,
+            `Active Step: ${currentStep?.title || "General"}.`,
+            recentContext ? `Recent Chat:\n${recentContext}` : "",
+            `Question: ${q}`,
+          ]
+            .filter(Boolean)
+            .join("\n"),
         }),
       });
       const data = await res.json();
-      setCoachReply(
-        String(data?.recommendation || "Could not generate a response right now.")
+      const answer = String(
+        data?.recommendation ||
+          data?.reply ||
+          data?.answer ||
+          "Could not generate a response right now."
       );
-      setCoachQuestion("");
+      setCoachReply(answer);
+      setCoachMessages((prev) => [...prev, { role: "assistant", text: answer }]);
     } catch {
-      setCoachReply("Unable to reach CorSathi AI Assistant right now.");
+      const fallback = "Unable to reach CorSa right now. Please try again.";
+      setCoachReply(fallback);
+      setCoachMessages((prev) => [...prev, { role: "assistant", text: fallback }]);
     } finally {
       setCoachLoading(false);
     }
@@ -1917,6 +1943,46 @@ export default function App() {
               )}
             </div>
 
+            {coachMessages.length > 0 && (
+              <div
+                style={{
+                  display: "grid",
+                  gap: "10px",
+                  marginBottom: "16px",
+                }}
+              >
+                {coachMessages.map((msg, i) => (
+                  <div
+                    key={`${msg.role}-${i}`}
+                    style={{
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      border:
+                        msg.role === "user"
+                          ? "1px solid rgba(234, 179, 8, 0.35)"
+                          : "1.5px solid #eab308",
+                      background:
+                        msg.role === "user"
+                          ? "rgba(38, 38, 42, 0.72)"
+                          : "rgba(9, 9, 11, 0.92)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: 800,
+                        color: "#eab308",
+                        marginBottom: "4px",
+                      }}
+                    >
+                      {msg.role === "user" ? "You" : "CorSa"}
+                    </div>
+                    <ReactMarkdown>{String(msg.text || "")}</ReactMarkdown>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px" }}>
               <button
                 type="button"
@@ -1950,11 +2016,11 @@ export default function App() {
                 type="text"
                 value={coachQuestion}
                 onChange={(e) => setCoachQuestion(e.target.value)}
-                placeholder="Ask CorSathi AI about this step..."
+                placeholder="Ask CorSa anything — concepts, code, doubts, or career..."
                 style={{ ...inputStyle, flex: 1 }}
               />
               <button type="submit" disabled={coachLoading} style={goldOutlineBtn}>
-                Ask AI
+                Ask CorSa
               </button>
             </form>
           </div>
