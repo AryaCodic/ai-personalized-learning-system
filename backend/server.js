@@ -87,7 +87,7 @@ function generateUserId(nameOrContact = "USR") {
 
 async function generateCorSaAnswer(promptText) {
   if (process.env.GEMINI_API_KEY) {
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
@@ -116,6 +116,7 @@ async function generateCorSaAnswer(promptText) {
     if (res.ok && text) {
       return text;
     }
+    console.error("Gemini API error:", model, res.status, data?.error || data);
   }
 
   if (process.env.OPENAI_API_KEY) {
@@ -143,6 +144,7 @@ async function generateCorSaAnswer(promptText) {
     if (res.ok && text) {
       return text;
     }
+    console.error("OpenAI API error:", res.status, data?.error || data);
   }
 
   const questionMatch = promptText.match(/Question:\s*(.+)$/is);
