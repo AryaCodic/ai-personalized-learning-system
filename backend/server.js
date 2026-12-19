@@ -85,38 +85,67 @@ function generateUserId(nameOrContact = "USR") {
   return `CS-${tag}-${randomDigits}`;
 }
 
+async function callGeminiModel(model, promptText) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: "You are CorSa, the AI tutor inside CorSathi. Answer ANY question directly, accurately, and clearly (concepts, code, math, career, study plans, doubts). Do NOT return a 'Recommended Path for:' template or dump unrelated course lists unless explicitly asked.",
+          },
+        ],
+      },
+      contents: [{ role: "user", parts: [{ text: promptText }] }],
+    }),
+  });
+
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts
+    ?.map((p) => p?.text || "")
+    .join("")
+    .trim();
+
+  return { ok: res.ok && Boolean(text), status: res.status, text, data };
+}
+
 async function generateCorSaAnswer(promptText) {
   if (process.env.GEMINI_API_KEY) {
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
+    const primary = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+    const candidates = Array.from(
+      new Set([primary, "gemini-2.5-flash", "gemini-2.0-flash"])
+    );
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [
-            {
-              text: "You are CorSa, the AI tutor inside CorSathi. Answer ANY question directly, accurately, and clearly (concepts, code, math, career, study plans, doubts). Do NOT return a 'Recommended Path for:' template or dump unrelated course lists unless explicitly asked.",
-            },
-          ],
-        },
-        contents: [{ role: "user", parts: [{ text: promptText }] }],
-      }),
-    });
+    for (const model of candidates) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const result = await callGeminiModel(model, promptText);
+          if (result.ok) {
+            return result.text;
+          }
 
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts
-      ?.map((p) => p?.text || "")
-      .join("")
-      .trim();
+          console.error(
+            "Gemini API error:",
+            model,
+            result.status,
+            result.data?.error || result.data
+          );
 
-    if (res.ok && text) {
-      return text;
+          const retryable = [429, 500, 502, 503, 504].includes(result.status);
+          if (!retryable) break;
+
+          await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+        } catch (err) {
+          console.error("Gemini fetch exception:", model, err?.message || err);
+          await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+        }
+      }
     }
-    console.error("Gemini API error:", model, res.status, data?.error || data);
   }
 
   if (process.env.OPENAI_API_KEY) {
@@ -157,7 +186,7 @@ async function generateCorSaAnswer(promptText) {
     `Direct guidance:`,
     `1. Break the problem into its core definition, inputs/constraints, and expected output.`,
     `2. Test a minimal example first, then verify edge cases.`,
-    `3. Set \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` on the server for full live generative Q&A.`,
+    `3. Primary Gemini model is temporarily busy (503); please retry in a moment.`,
   ].join("\n");
 }
 
