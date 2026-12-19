@@ -146,13 +146,48 @@ async function sendOtpEmail(toEmail, otpCode) {
   });
 }
 
+async function sendOtpSms(toPhone, otpCode) {
+  if (
+    !process.env.TWILIO_ACCOUNT_SID ||
+    !process.env.TWILIO_AUTH_TOKEN ||
+    !process.env.TWILIO_FROM_NUMBER
+  ) {
+    throw new Error("SMS OTP provider is not configured on server.");
+  }
+
+  const formattedPhone = toPhone.startsWith("+") ? toPhone : `+91${toPhone}`;
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`;
+  const auth = Buffer.from(
+    `${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`
+  ).toString("base64");
+
+  const body = new URLSearchParams({
+    To: formattedPhone,
+    From: process.env.TWILIO_FROM_NUMBER,
+    Body: `Your CorSathi verification OTP is ${otpCode}. Valid for 5 minutes.`,
+  });
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body,
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.message || "Failed to send SMS OTP.");
+  }
+  return data;
+}
+
 async function verifyOAuthProfile(provider, tokenOrAccessToken) {
   if (provider === "google") {
-    const res = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
-        tokenOrAccessToken
-      )}`
-    );
+    const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: `Bearer ${tokenOrAccessToken}` },
+    });
     if (!res.ok) {
       throw new Error("Invalid Google token.");
     }
@@ -328,10 +363,10 @@ app.post("/api/auth/send-otp", async (req, res) => {
       });
     }
 
-    // Phone number fallback if SMS gateway is not configured
-    return res.status(400).json({
-      error:
-        "Email OTP is active. Please enter an email address to receive the OTP.",
+    await sendOtpSms(contact, otpCode);
+    return res.json({
+      success: true,
+      message: `OTP sent to ${contact}. Valid for 5 minutes.`,
     });
   } catch (err) {
     console.error("OTP Send Error:", err);
