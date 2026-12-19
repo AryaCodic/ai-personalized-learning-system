@@ -563,6 +563,15 @@ export default function App() {
   const [trainRecommendation, setTrainRecommendation] = useState("");
   const [trainRecLoading, setTrainRecLoading] = useState(false);
 
+  // NEW: Interactive Let's Train modal/drawer state inside Recommended For You
+  const [showTrainModal, setShowTrainModal] = useState(false);
+  const [trainModalTab, setTrainModalTab] = useState("profile"); // "profile" | "interests"
+  const [draftAge, setDraftAge] = useState("");
+  const [draftEducation, setDraftEducation] = useState("");
+  const [draftStream, setDraftStream] = useState("");
+  const [draftGoal, setDraftGoal] = useState("");
+  const [interestsSavedNotice, setInterestsSavedNotice] = useState("");
+
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
@@ -819,6 +828,44 @@ export default function App() {
     const shift = goalCycleTick % QUICK_GOALS.length;
     return [...QUICK_GOALS.slice(shift), ...QUICK_GOALS.slice(0, shift)];
   }, [courses, goalCycleTick]);
+
+  function openTrainModal(initialTab = "profile") {
+    setDraftAge(trainAge);
+    setDraftEducation(trainEducation);
+    setDraftStream(trainStream);
+    setDraftGoal(trainGoal);
+    setTrainModalTab(initialTab);
+    setInterestsSavedNotice("");
+    setShowTrainModal(true);
+  }
+
+  function applyTrainModalChanges(refreshPath = false) {
+    setTrainAge(draftAge);
+    setTrainEducation(draftEducation);
+    setTrainStream(draftStream);
+    setTrainGoal(draftGoal);
+    setTrainError("");
+    setTrainSubmitted(true);
+    setInterestsSavedNotice("Saved learner info & interests.");
+
+    if (refreshPath) {
+      const combinedGoal =
+        draftGoal.trim() ||
+        `Learner age ${draftAge || "N/A"}, ${draftEducation || "N/A"}${
+          draftStream.trim() ? `, stream ${draftStream.trim()}` : ""
+        }`;
+      setUserGoal(combinedGoal);
+      setShowTrainModal(false);
+      handleRecommend(
+        null,
+        `Recommend tailored courses, subjects, and a concise study path for a learner with Age: ${
+          draftAge || "N/A"
+        }, Highest Education: ${draftEducation || "N/A"}, Stream: ${
+          draftStream || "N/A"
+        }, Wants to learn: ${draftGoal || "General skills"}.`
+      );
+    }
+  }
 
   async function fetchYouTubeVideos(courseName, category = "") {
     setYtLoading(true);
@@ -1795,6 +1842,23 @@ export default function App() {
                     {String(trainRecommendation || "")}
                   </ReactMarkdown>
                 )}
+
+                {/* NEW: Let's Train button inside Recommended For You highlighted section */}
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    marginTop: "16px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openTrainModal("profile")}
+                    style={goldSolidBtn}
+                  >
+                    Let&apos;s Train
+                  </button>
+                </div>
               </div>
             )}
 
@@ -2128,6 +2192,245 @@ export default function App() {
               </div>
             )}
           </>
+        )}
+
+        {/* NEW: Let's Train Tab/Modal showing user info & reading interests */}
+        {showTrainModal && (
+          <div
+            onClick={() => setShowTrainModal(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 999,
+              background: "rgba(0, 0, 0, 0.78)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "100%",
+                maxWidth: "560px",
+                borderRadius: "14px",
+                border: "1.5px solid #eab308",
+                background: "#09090b",
+                padding: "20px",
+                color: "#ffffff",
+                boxSizing: "border-box",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "10px",
+                  borderBottom: "1px solid rgba(234, 179, 8, 0.35)",
+                  paddingBottom: "12px",
+                  marginBottom: "16px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button
+                    type="button"
+                    onClick={() => setTrainModalTab("profile")}
+                    style={{
+                      ...navBtnStyle,
+                      padding: "7px 12px",
+                      fontSize: "12px",
+                      background:
+                        trainModalTab === "profile"
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.85)",
+                      color:
+                        trainModalTab === "profile" ? "#09090b" : "#eab308",
+                    }}
+                  >
+                    User Info
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrainModalTab("interests")}
+                    style={{
+                      ...navBtnStyle,
+                      padding: "7px 12px",
+                      fontSize: "12px",
+                      background:
+                        trainModalTab === "interests"
+                          ? "#eab308"
+                          : "rgba(9, 9, 11, 0.85)",
+                      color:
+                        trainModalTab === "interests" ? "#09090b" : "#eab308",
+                    }}
+                  >
+                    Learning Interests
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTrainModal(false)}
+                  style={goldOutlineBtn}
+                >
+                  Close
+                </button>
+              </div>
+
+              {trainModalTab === "profile" ? (
+                <div style={{ display: "grid", gap: "10px", fontSize: "14px" }}>
+                  <div>
+                    <strong style={{ color: "#eab308" }}>Name:</strong>{" "}
+                    {currentUser?.name || "Learner"}
+                  </div>
+                  <div>
+                    <strong style={{ color: "#eab308" }}>Age:</strong>{" "}
+                    {draftAge || trainAge || "—"}
+                  </div>
+                  <div>
+                    <strong style={{ color: "#eab308" }}>Education:</strong>{" "}
+                    {draftEducation || trainEducation || "—"}
+                  </div>
+                  <div>
+                    <strong style={{ color: "#eab308" }}>Stream:</strong>{" "}
+                    {draftStream || trainStream || "—"}
+                  </div>
+                  <div>
+                    <strong style={{ color: "#eab308" }}>
+                      Interested to Study:
+                    </strong>{" "}
+                    {draftGoal || trainGoal || userGoal || "—"}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: "grid", gap: "12px" }}>
+                  <div>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: "#eab308",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      Age
+                    </label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={100}
+                      value={draftAge}
+                      onChange={(e) => setDraftAge(e.target.value)}
+                      placeholder="e.g., 22"
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: "#eab308",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      Highest Education
+                    </label>
+                    <input
+                      type="text"
+                      value={draftEducation}
+                      onChange={(e) => setDraftEducation(e.target.value)}
+                      placeholder="e.g., Undergraduate"
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: "#eab308",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      Stream
+                    </label>
+                    <input
+                      type="text"
+                      value={draftStream}
+                      onChange={(e) => setDraftStream(e.target.value)}
+                      placeholder="e.g., CSE"
+                      style={inputStyle}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: "#eab308",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      What are you interested in reading / learning?
+                    </label>
+                    <input
+                      type="text"
+                      value={draftGoal}
+                      onChange={(e) => setDraftGoal(e.target.value)}
+                      placeholder="e.g., UI, System Design, Python"
+                      style={inputStyle}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {interestsSavedNotice && (
+                <div
+                  style={{
+                    marginTop: "12px",
+                    fontSize: "12.5px",
+                    color: "#eab308",
+                  }}
+                >
+                  {interestsSavedNotice}
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: "10px",
+                  marginTop: "18px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => applyTrainModalChanges(false)}
+                  style={goldOutlineBtn}
+                >
+                  Save Info
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyTrainModalChanges(true)}
+                  style={goldSolidBtn}
+                >
+                  Save &amp; Refresh Path
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>
