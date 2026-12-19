@@ -17,16 +17,40 @@ const QUICK_GOALS = [
   "Data Analysis with Pandas & SQL",
 ];
 
+function cleanMarkdownText(text = "") {
+  return String(text || "")
+    .replace(/^\s*([#>*+-]+|\d+[.)])\s*/gm, "")
+    .replace(/[*_`~]/g, "")
+    .trim();
+}
+
 function splitIntoSpeakableLines(text = "") {
   return String(text || "")
     .split(/\r?\n+/)
-    .map((line) =>
-      line
-        .replace(/^\s*([#>*+-]+|\d+[.)])\s*/g, "")
-        .replace(/[*_`~]/g, "")
-        .trim()
-    )
+    .map((line) => cleanMarkdownText(line))
     .filter(Boolean);
+}
+
+function splitIntoParagraphs(text = "") {
+  const raw = String(text || "").trim();
+  if (!raw) return [];
+
+  const blocks = raw
+    .split(/\r?\n\s*\r?\n+/)
+    .map((b) => cleanMarkdownText(b.replace(/\r?\n+/g, " ")))
+    .filter(Boolean);
+
+  if (blocks.length > 1) return blocks;
+
+  const lines = splitIntoSpeakableLines(raw);
+  if (lines.length <= 2) return lines;
+
+  // Group single-newline lines into clean ~2-line paragraphs when blank lines are absent
+  const grouped = [];
+  for (let i = 0; i < lines.length; i += 2) {
+    grouped.push(lines.slice(i, i + 2).join(" "));
+  }
+  return grouped;
 }
 
 function getCourseTitle(course, idx = 0) {
@@ -1289,8 +1313,8 @@ export default function App() {
     await sendCoachPrompt(coachQuestion);
   }
 
-  function handleExplainLine(lineText) {
-    sendCoachPrompt(`Explain this line clearly and simply: "${lineText}"`);
+  function handleExplainParagraph(paragraphText) {
+    sendCoachPrompt(`Explain this paragraph clearly and simply: "${paragraphText}"`);
   }
 
   function handleClearCoachHistory() {
@@ -2216,13 +2240,13 @@ export default function App() {
               {coachMessages.length === 0 && !coachLoading && (
                 <div style={{ fontSize: "13px", opacity: 0.78, color: "#eab308" }}>
                   Ask a question or upload a photo below — CorSa will explain it
-                  line by line and speak it back.
+                  paragraph by paragraph and speak it line by line.
                 </div>
               )}
 
               {coachMessages.map((msg, i) => {
-                const lines =
-                  msg.role === "assistant" ? splitIntoSpeakableLines(msg.text) : [];
+                const paragraphs =
+                  msg.role === "assistant" ? splitIntoParagraphs(msg.text) : [];
                 const isSpeakingThisMsg = speakingMsgIndex === i;
 
                 return (
@@ -2293,44 +2317,43 @@ export default function App() {
                     )}
 
                     {msg.role === "assistant" ? (
-                      <div style={{ display: "grid", gap: "6px" }}>
-                        {lines.map((line, lIdx) => {
-                          const isActiveLine =
-                            isSpeakingThisMsg && speakingLineIndex === lIdx;
+                      <div style={{ display: "grid", gap: "10px" }}>
+                        {paragraphs.map((para, pIdx) => {
+                          const isSpeakingPara =
+                            isSpeakingThisMsg && speakingLineIndex >= 0;
                           return (
                             <div
-                              key={`${i}-${lIdx}`}
+                              key={`${i}-${pIdx}`}
                               style={{
                                 display: "flex",
                                 justifyContent: "space-between",
                                 alignItems: "flex-start",
-                                gap: "8px",
-                                padding: "6px 8px",
-                                borderRadius: "6px",
-                                background: isActiveLine
-                                  ? "rgba(234, 179, 8, 0.2)"
-                                  : "transparent",
-                                borderLeft: isActiveLine
-                                  ? "3px solid #eab308"
-                                  : "3px solid transparent",
+                                gap: "10px",
+                                padding: "8px 10px",
+                                borderRadius: "8px",
+                                background: isSpeakingPara
+                                  ? "rgba(234, 179, 8, 0.08)"
+                                  : "rgba(24, 24, 27, 0.55)",
+                                borderLeft: "2.5px solid rgba(234, 179, 8, 0.7)",
                               }}
                             >
-                              <span
+                              <p
                                 style={{
+                                  margin: 0,
                                   fontSize: "13.5px",
-                                  lineHeight: 1.5,
+                                  lineHeight: 1.55,
                                   flex: 1,
                                 }}
                               >
-                                {line}
-                              </span>
+                                {para}
+                              </p>
                               <button
                                 type="button"
-                                onClick={() => handleExplainLine(line)}
+                                onClick={() => handleExplainParagraph(para)}
                                 style={{
                                   ...navBtnStyle,
-                                  padding: "2px 7px",
-                                  fontSize: "10px",
+                                  padding: "3px 8px",
+                                  fontSize: "10.5px",
                                 }}
                               >
                                 Explain
