@@ -820,6 +820,7 @@ export default function App() {
         const res = await fetch(`${API_BASE_URL}/api/recommend`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(18000),
           body: JSON.stringify({
             userGoal: `Act as CorSathi AI Assistant. Train a learner (Age: ${
               trainAge || "N/A"
@@ -832,6 +833,14 @@ export default function App() {
         });
         const data = await res.json();
         if (!cancelled) {
+          if (!res.ok) {
+            setCoachReply(
+              `Unable to load step guidance (HTTP ${res.status}: ${
+                data?.error || "Server error"
+              }).`
+            );
+            return;
+          }
           setCoachReply(
             String(
               data?.recommendation ||
@@ -839,10 +848,14 @@ export default function App() {
             )
           );
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
+          const reason =
+            err?.name === "TimeoutError" || err?.name === "AbortError"
+              ? "request timed out"
+              : err?.message || "network error";
           setCoachReply(
-            `**${currentStep.title}**\n\n${currentStep.objective}\n\n**Action:** ${currentStep.task}`
+            `**${currentStep.title}**\n\n${currentStep.objective}\n\n**Action:** ${currentStep.task}\n\n*(Live guidance notice: ${reason})*`
           );
         }
       } finally {
@@ -1076,6 +1089,7 @@ export default function App() {
       const res = await fetch(`${API_BASE_URL}/api/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(22000),
         body: JSON.stringify({
           mode: "qa",
           userGoal: [
@@ -1096,6 +1110,14 @@ export default function App() {
         }),
       });
       const data = await res.json();
+      if (!res.ok) {
+        const errText = `Unable to reach CorSa right now (HTTP ${res.status}: ${
+          data?.error || "Server error"
+        }). Please try again.`;
+        setCoachReply(errText);
+        setCoachMessages((prev) => [...prev, { role: "assistant", text: errText }]);
+        return;
+      }
       const answer = String(
         data?.recommendation ||
           data?.reply ||
@@ -1104,8 +1126,12 @@ export default function App() {
       );
       setCoachReply(answer);
       setCoachMessages((prev) => [...prev, { role: "assistant", text: answer }]);
-    } catch {
-      const fallback = "Unable to reach CorSa right now. Please try again.";
+    } catch (err) {
+      const reason =
+        err?.name === "TimeoutError" || err?.name === "AbortError"
+          ? "timeout"
+          : err?.message || "network/CORS error";
+      const fallback = `Unable to reach CorSa right now (${reason}). Please try again.`;
       setCoachReply(fallback);
       setCoachMessages((prev) => [...prev, { role: "assistant", text: fallback }]);
     } finally {
@@ -1980,6 +2006,21 @@ export default function App() {
                     <ReactMarkdown>{String(msg.text || "")}</ReactMarkdown>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {coachLoading && (
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px dashed rgba(234, 179, 8, 0.55)",
+                  color: "#eab308",
+                  fontSize: "12.5px",
+                  marginBottom: "14px",
+                }}
+              >
+                CorSa is thinking...
               </div>
             )}
 
