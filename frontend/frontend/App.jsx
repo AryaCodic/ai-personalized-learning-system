@@ -17,6 +17,18 @@ const QUICK_GOALS = [
   "Data Analysis with Pandas & SQL",
 ];
 
+function splitIntoSpeakableLines(text = "") {
+  return String(text || "")
+    .split(/\r?\n+/)
+    .map((line) =>
+      line
+        .replace(/^\s*([#>*+-]+|\d+[.)])\s*/g, "")
+        .replace(/[*_`~]/g, "")
+        .trim()
+    )
+    .filter(Boolean);
+}
+
 function getCourseTitle(course, idx = 0) {
   return (
     course?.course_name || course?.title || course?.name || `Subject ${idx + 1}`
@@ -667,6 +679,17 @@ export default function App() {
   const [coachMessages, setCoachMessages] = useState([]);
   const [coachLoading, setCoachLoading] = useState(false);
 
+  // Text-to-Speech (line-by-line) state
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [speakingMsgIndex, setSpeakingMsgIndex] = useState(null);
+  const [speakingLineIndex, setSpeakingLineIndex] = useState(-1);
+  const speechSessionRef = useRef(0);
+
+  // Photo search state
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [photoBase64, setPhotoBase64] = useState("");
+  const [photoMimeType, setPhotoMimeType] = useState("");
+
   const [userGoal, setUserGoal] = useState("");
   const [recommendation, setRecommendation] = useState("");
   const [courses, setCourses] = useState([]);
@@ -692,6 +715,7 @@ export default function App() {
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef(null);
   const fileInputRef = useRef(null);
+  const coachPhotoInputRef = useRef(null);
   const coachScrollRef = useRef(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -711,6 +735,77 @@ export default function App() {
       return null;
     }
   });
+
+  function stopSpeaking() {
+    speechSessionRef.current += 1;
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // Ignore TTS errors
+    }
+    setSpeakingMsgIndex(null);
+    setSpeakingLineIndex(-1);
+  }
+
+  function speakTextLineByLine(text, msgIndex = "reply") {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return;
+    }
+    const lines = splitIntoSpeakableLines(text);
+    if (lines.length === 0) return;
+
+    stopSpeaking();
+    const sessionId = speechSessionRef.current;
+    setSpeakingMsgIndex(msgIndex);
+
+    const speakNext = (idx) => {
+      if (sessionId !== speechSessionRef.current) return;
+      if (idx >= lines.length) {
+        setSpeakingMsgIndex(null);
+        setSpeakingLineIndex(-1);
+        return;
+      }
+      setSpeakingLineIndex(idx);
+      const utter = new SpeechSynthesisUtterance(lines[idx]);
+      utter.rate = 1.0;
+      utter.pitch = 1.0;
+      utter.onend = () => speakNext(idx + 1);
+      utter.onerror = () => speakNext(idx + 1);
+      window.speechSynthesis.speak(utter);
+    };
+
+    speakNext(0);
+  }
+
+  function handlePhotoFileChange(e) {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      setPhotoPreview(dataUrl);
+      const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+      if (match) {
+        setPhotoMimeType(match[1]);
+        setPhotoBase64(match[2]);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearPhotoAttachment() {
+    setPhotoPreview("");
+    setPhotoBase64("");
+    setPhotoMimeType("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (coachPhotoInputRef.current) coachPhotoInputRef.current.value = "";
+  }
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     if (!FACEBOOK_APP_ID || typeof window === "undefined") return;
@@ -1105,15 +1200,23 @@ export default function App() {
     }
   }
 
-  async function handleAskCoach(e) {
-    if (e && e.preventDefault) e.preventDefault();
-    const q = coachQuestion.trim();
-    if (!q) return;
+  async function sendCoachPrompt(questionText, attachment = null) {
+    const q = String(questionText || "").trim();
+    const imgBase64 = attachment?.base64 ?? photoBase64;
+    const imgMime = attachment?.mimeType ?? photoMimeType;
+    const imgPreview = attachment?.preview ?? photoPreview;
+
+    if (!q && !imgBase64) return;
 
     const currentStep = trainingSteps[coachStepIndex] || trainingSteps[0];
-    const nextHistory = [...coachMessages, { role: "user", text: q }];
+    const displayUserText = q || "Explain this photo line by line.";
+    const nextHistory = [
+      ...coachMessages,
+      { role: "user", text: displayUserText, image: imgPreview || "" },
+    ];
     setCoachMessages(nextHistory);
     setCoachQuestion("");
+    if (imgBase64) clearPhotoAttachment();
     setCoachLoading(true);
 
     const recentContext = nextHistory
@@ -1125,13 +1228,15 @@ export default function App() {
       const res = await fetch(`${API_BASE_URL}/api/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(22000),
+        signal: AbortSignal.timeout(25000),
         body: JSON.stringify({
           mode: "qa",
+          imageBase64: imgBase64 || undefined,
+          imageMimeType: imgMime || undefined,
           userGoal: [
             "You are CorSa, the AI tutor inside CorSathi.",
             "Answer ANY question directly, accurately, and clearly—do NOT just dump a course list unless explicitly asked.",
-            "Use simple explanations, examples, or steps where helpful, and keep learner context in mind without over-repeating it.",
+            "Break explanations into clear, short, easy-to-read lines so they can be read and spoken line by line.",
             `Learner Profile: Age ${trainAge || "N/A"}, Education ${
               trainEducation || "N/A"
             }, Stream ${trainStream || "N/A"}, Goal ${
@@ -1139,7 +1244,7 @@ export default function App() {
             }.`,
             `Active Step: ${currentStep?.title || "General"}.`,
             recentContext ? `Recent Chat:\n${recentContext}` : "",
-            `Question: ${q}`,
+            `Question: ${displayUserText}`,
           ]
             .filter(Boolean)
             .join("\n"),
@@ -1160,8 +1265,12 @@ export default function App() {
           data?.answer ||
           "Could not generate a response right now."
       );
+      const nextIndex = nextHistory.length;
       setCoachReply(answer);
       setCoachMessages((prev) => [...prev, { role: "assistant", text: answer }]);
+      if (autoSpeak) {
+        speakTextLineByLine(answer, nextIndex);
+      }
     } catch (err) {
       const reason =
         err?.name === "TimeoutError" || err?.name === "AbortError"
@@ -1175,7 +1284,17 @@ export default function App() {
     }
   }
 
+  async function handleAskCoach(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    await sendCoachPrompt(coachQuestion);
+  }
+
+  function handleExplainLine(lineText) {
+    sendCoachPrompt(`Explain this line clearly and simply: "${lineText}"`);
+  }
+
   function handleClearCoachHistory() {
+    stopSpeaking();
     setCoachMessages([]);
     try {
       localStorage.removeItem(coachStorageKey);
@@ -1271,8 +1390,9 @@ export default function App() {
     const trimmedGoal = (
       typeof overrideGoal === "string" ? overrideGoal : userGoal
     ).trim();
-    if (!trimmedGoal) {
-      setError("Please enter your learning goal first.");
+
+    if (!trimmedGoal && !photoBase64) {
+      setError("Please enter your learning goal or upload a photo first.");
       return;
     }
     setLoading(true);
@@ -1281,13 +1401,24 @@ export default function App() {
       const res = await fetch(`${API_BASE_URL}/api/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userGoal: trimmedGoal }),
+        body: JSON.stringify({
+          mode: photoBase64 ? "qa" : "recommend",
+          imageBase64: photoBase64 || undefined,
+          imageMimeType: photoMimeType || undefined,
+          userGoal:
+            trimmedGoal || "Explain this photo and suggest relevant learning topics.",
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Something went wrong");
-      setRecommendation(
-        String(data.recommendation || "No recommendation returned.")
-      );
+      const text = String(data.recommendation || "No recommendation returned.");
+      setRecommendation(text);
+      if (photoBase64) {
+        clearPhotoAttachment();
+      }
+      if (autoSpeak) {
+        speakTextLineByLine(text, "home-rec");
+      }
     } catch (err) {
       setError(err.message || "Failed to connect to server.");
     } finally {
@@ -1431,6 +1562,7 @@ export default function App() {
   }
 
   function goToHomeCleanUrl() {
+    stopSpeaking();
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete("train");
     cleanUrl.searchParams.delete("directory");
@@ -1933,13 +2065,32 @@ export default function App() {
                   <strong>{trainGoal || userGoal || "your goal"}</strong>
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={goToHomeCleanUrl}
-                style={goldOutlineBtn}
-              >
-                ← Back to Home
-              </button>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (speakingMsgIndex !== null) {
+                      stopSpeaking();
+                    } else {
+                      setAutoSpeak((prev) => !prev);
+                    }
+                  }}
+                  style={goldOutlineBtn}
+                >
+                  {speakingMsgIndex !== null
+                    ? "Stop Voice"
+                    : autoSpeak
+                    ? "Auto-Speak: ON"
+                    : "Auto-Speak: OFF"}
+                </button>
+                <button
+                  type="button"
+                  onClick={goToHomeCleanUrl}
+                  style={goldOutlineBtn}
+                >
+                  ← Back to Home
+                </button>
+              </div>
             </div>
 
             <div
@@ -2064,40 +2215,136 @@ export default function App() {
             >
               {coachMessages.length === 0 && !coachLoading && (
                 <div style={{ fontSize: "13px", opacity: 0.78, color: "#eab308" }}>
-                  Ask a question below — your new question and CorSa&apos;s answer
-                  will appear here and stay saved for scrolling.
+                  Ask a question or upload a photo below — CorSa will explain it
+                  line by line and speak it back.
                 </div>
               )}
 
-              {coachMessages.map((msg, i) => (
-                <div
-                  key={`${msg.role}-${i}`}
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: "10px",
-                    border:
-                      msg.role === "user"
-                        ? "1px solid rgba(234, 179, 8, 0.35)"
-                        : "1.5px solid #eab308",
-                    background:
-                      msg.role === "user"
-                        ? "rgba(38, 38, 42, 0.78)"
-                        : "rgba(9, 9, 11, 0.96)",
-                  }}
-                >
+              {coachMessages.map((msg, i) => {
+                const lines =
+                  msg.role === "assistant" ? splitIntoSpeakableLines(msg.text) : [];
+                const isSpeakingThisMsg = speakingMsgIndex === i;
+
+                return (
                   <div
+                    key={`${msg.role}-${i}`}
                     style={{
-                      fontSize: "11px",
-                      fontWeight: 800,
-                      color: "#eab308",
-                      marginBottom: "4px",
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      border:
+                        msg.role === "user"
+                          ? "1px solid rgba(234, 179, 8, 0.35)"
+                          : "1.5px solid #eab308",
+                      background:
+                        msg.role === "user"
+                          ? "rgba(38, 38, 42, 0.78)"
+                          : "rgba(9, 9, 11, 0.96)",
                     }}
                   >
-                    {msg.role === "user" ? "You" : "CorSa"}
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "8px",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 800,
+                          color: "#eab308",
+                        }}
+                      >
+                        {msg.role === "user" ? "You" : "CorSa"}
+                      </span>
+                      {msg.role === "assistant" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            isSpeakingThisMsg
+                              ? stopSpeaking()
+                              : speakTextLineByLine(msg.text, i)
+                          }
+                          style={{
+                            ...navBtnStyle,
+                            padding: "3px 8px",
+                            fontSize: "10.5px",
+                          }}
+                        >
+                          {isSpeakingThisMsg ? "Stop Speaking" : "Speak Line-by-Line"}
+                        </button>
+                      )}
+                    </div>
+
+                    {msg.image && (
+                      <img
+                        src={msg.image}
+                        alt="Uploaded for photo search"
+                        style={{
+                          maxWidth: "220px",
+                          borderRadius: "8px",
+                          border: "1px solid #eab308",
+                          marginBottom: "8px",
+                          display: "block",
+                        }}
+                      />
+                    )}
+
+                    {msg.role === "assistant" ? (
+                      <div style={{ display: "grid", gap: "6px" }}>
+                        {lines.map((line, lIdx) => {
+                          const isActiveLine =
+                            isSpeakingThisMsg && speakingLineIndex === lIdx;
+                          return (
+                            <div
+                              key={`${i}-${lIdx}`}
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "flex-start",
+                                gap: "8px",
+                                padding: "6px 8px",
+                                borderRadius: "6px",
+                                background: isActiveLine
+                                  ? "rgba(234, 179, 8, 0.2)"
+                                  : "transparent",
+                                borderLeft: isActiveLine
+                                  ? "3px solid #eab308"
+                                  : "3px solid transparent",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: "13.5px",
+                                  lineHeight: 1.5,
+                                  flex: 1,
+                                }}
+                              >
+                                {line}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleExplainLine(line)}
+                                style={{
+                                  ...navBtnStyle,
+                                  padding: "2px 7px",
+                                  fontSize: "10px",
+                                }}
+                              >
+                                Explain
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <ReactMarkdown>{String(msg.text || "")}</ReactMarkdown>
+                    )}
                   </div>
-                  <ReactMarkdown>{String(msg.text || "")}</ReactMarkdown>
-                </div>
-              ))}
+                );
+              })}
 
               {coachLoading && (
                 <div
@@ -2113,6 +2360,42 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            {photoPreview && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  marginBottom: "10px",
+                  padding: "8px 12px",
+                  borderRadius: "10px",
+                  border: "1px solid #eab308",
+                  background: "rgba(9, 9, 11, 0.9)",
+                }}
+              >
+                <img
+                  src={photoPreview}
+                  alt="Preview"
+                  style={{
+                    width: "48px",
+                    height: "48px",
+                    objectFit: "cover",
+                    borderRadius: "6px",
+                  }}
+                />
+                <span style={{ fontSize: "12px", color: "#eab308", flex: 1 }}>
+                  Photo attached for search &amp; line-by-line explanation
+                </span>
+                <button
+                  type="button"
+                  onClick={clearPhotoAttachment}
+                  style={goldOutlineBtn}
+                >
+                  Remove
+                </button>
+              </div>
+            )}
 
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px" }}>
               <button
@@ -2147,8 +2430,23 @@ export default function App() {
                 type="text"
                 value={coachQuestion}
                 onChange={(e) => setCoachQuestion(e.target.value)}
-                placeholder="Ask CorSa anything — concepts, code, doubts, or career..."
+                placeholder="Ask CorSa anything or upload a photo..."
                 style={{ ...inputStyle, flex: 1 }}
+              />
+              <button
+                type="button"
+                onClick={() => coachPhotoInputRef.current?.click()}
+                aria-label="Photo search"
+                style={goldOutlineBtn}
+              >
+                <CameraIcon />
+              </button>
+              <input
+                ref={coachPhotoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoFileChange}
+                style={{ display: "none" }}
               />
               <button type="submit" disabled={coachLoading} style={goldOutlineBtn}>
                 Ask CorSa
@@ -2656,10 +2954,46 @@ export default function App() {
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
-                  onChange={() => {}}
+                  onChange={handlePhotoFileChange}
                   style={{ display: "none" }}
                 />
               </div>
+
+              {photoPreview && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    marginTop: "10px",
+                    padding: "8px 12px",
+                    borderRadius: "10px",
+                    border: "1px solid #eab308",
+                    background: "rgba(9, 9, 11, 0.9)",
+                  }}
+                >
+                  <img
+                    src={photoPreview}
+                    alt="Selected photo search"
+                    style={{
+                      width: "48px",
+                      height: "48px",
+                      objectFit: "cover",
+                      borderRadius: "6px",
+                    }}
+                  />
+                  <span style={{ fontSize: "12px", color: "#eab308", flex: 1 }}>
+                    Photo ready for search &amp; explanation
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearPhotoAttachment}
+                    style={goldOutlineBtn}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
 
               <div
                 style={{
@@ -2718,19 +3052,37 @@ export default function App() {
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                    flexWrap: "wrap",
                     marginBottom: "12px",
                   }}
                 >
                   <h2 style={{ margin: 0, color: "#eab308" }}>
                     Recommended Courses
                   </h2>
-                  <button
-                    type="button"
-                    onClick={handleCopy}
-                    style={goldOutlineBtn}
-                  >
-                    {copied ? "Copied!" : "Copy"}
-                  </button>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakingMsgIndex === "home-rec"
+                          ? stopSpeaking()
+                          : speakTextLineByLine(recommendation, "home-rec")
+                      }
+                      style={goldOutlineBtn}
+                    >
+                      {speakingMsgIndex === "home-rec"
+                        ? "Stop Voice"
+                        : "Speak Line-by-Line"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopy}
+                      style={goldOutlineBtn}
+                    >
+                      {copied ? "Copied!" : "Copy"}
+                    </button>
+                  </div>
                 </div>
                 <ReactMarkdown>{String(recommendation)}</ReactMarkdown>
               </div>
